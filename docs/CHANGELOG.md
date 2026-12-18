@@ -2,6 +2,8 @@
 
 ## Не выпущено
 
+## 0.1.1 — 2026-12-18
+
 - **Таблица проектов и форматирование (`008_table_improve`):**
   - **Backend (BREAKING для некорректных `meta.json`):** даты `created_at`, `updated_at` и `changes[].dt` обязаны быть строками ISO 8601 с явным часовым поясом (`Z` или `±HH:MM`); наивные даты, даты без времени, числовые строки и нестроковые значения отклоняются (пропуск в `GET /projects`, HTTP `500` в `GET /projects/{project_name}`).
   - **Backend:** даты проектов (`ProjectCard`, `ProjectChange`) и доступов (`ProjectAccessResponse`) нормализуются в UTC с суффиксом `Z`; в `ProjectCard`/`ProjectDetail` добавлено вычисляемое поле `language` (`^eng_` → `"EN"`, `^cn_` → `"CN"` регистронезависимо, иначе `""`); в `GET /projects` добавлены серверные фильтрация (`language` ИЛИ, `name`/`description` regex CI до 200 символов) и одиночная сортировка (`sort_by=language|name|description`, `sort_dir=asc|desc`, tie-breaker `project_name ASC`) с HTTP `400` на невалидные параметры без `422` в OpenAPI.

@@ -36,7 +36,7 @@
   - **3B (семантика обрезки):** уложить в лимит `<= max` — `text.slice(0, max - 3) + "..."` (например, для `max=50` и строки длины `51`: 47 символов + `...` = 50).
   - **4A (сортировка):** одиночная (`sort_by=language|name|description`, `sort_dir=asc|desc`); колонка «Язык» сортируется по русскому названию (`Английский`, `Китайский`, `Не определено`).
   - Дефолты из Прохода 1 `planner` приняты без изменений.
-- Статус: `ARCHIVED` (синхронизировано в `openspec/specs/`, архивировано в `openspec/changes/archive/2026-12-18-008-table-improve/` по прямой команде пользователя; далее — выпуск `0.1.1`).
+- Статус: `RELEASED` (`0.1.1`, 2026-12-18; change синхронизирован, архивирован в `openspec/changes/archive/2026-12-18-008-table-improve/` и закоммичен в `376ea2a`, тег `0.1.1`).
 
 ## Правила совместного заполнения
 - Каждый агент дополняет только свою секцию узким patch, не переписывает файл и не стирает старые проходы/чужие записи.
@@ -100,6 +100,23 @@
 - **Архивирование:**
   - `openspec/changes/008-table-improve` перемещён в `openspec/changes/archive/2026-12-18-008-table-improve` (включая `.openspec.yaml` и `tasks.md` `14/14`).
   - `openspec list --json` — exit `0` (`"changes": []`).
+
+### Проход 8 — 2026-12-18 (выпуск `0.1.1`)
+- **Основание:** прямая команда пользователя («Синхронизируй, архивируй, повышай версию до 0.1.1, коммить, пуш в майн, релизь») после `PASS` `quality_gate` (Проход 1).
+- **Коммиты перед релизом:**
+  - `008-table-improve`: `376ea2a897195192c6cd29023417e140502e7a66` (`Improve projects table, filtering, and date formatting (008-table-improve)`).
+  - `007-deploy`: `af6cd293ea2e3ced8dcb3bdefcd7b148a785610b` (`Sync and archive 007-deploy`).
+- **Сверка и повышение версий (`0.1.0` → `0.1.1`):**
+  - `services/backend/pyproject.toml` → `0.1.1`.
+  - `services/backend/uv.lock` (`teachloom-backend`) → `0.1.1`.
+  - `services/frontend/package.json` → `0.1.1`.
+  - `services/frontend/package-lock.json` (корень и `packages[""]`) → `0.1.1`.
+  - `services/backend/src/main.py` не передаёт `version` в `Application(...)` (оставлено без изменений); фиктивный корневой package-файл не создавался, теги `:latest` не изменялись.
+- **Changelog:** в `docs/CHANGELOG.md` сверху оставлена пустая секция `## Не выпущено`, готовые записи (`008_table_improve` и `007-deploy`) перенесены в `## 0.1.1 — 2026-12-18`.
+- **Проверки после bump:**
+  - Backend (выполнено на предыдущем шаге до прерывания сессии): `uv sync --directory services/backend --locked --dry-run` (exit `0`, `Would make no changes`), `make lint` (exit `0`, `mypy`: 0 issues in 77 source files, `flake8`: 0), `make test` (exit `0`, `195 passed`, coverage `src` `99.65%`).
+  - Frontend (собственная проверка): `npm --prefix services/frontend run lint && npm --prefix services/frontend run typecheck && npm --prefix services/frontend test` — exit `0` (`eslint` и `tsc --noEmit` чисто; Vitest: `22 passed (22)`, `115 passed (115)`).
+- **Тег, push и релиз:** на release commit `Release 0.1.1` ставится аннотированный тег `0.1.1`; выполняются `git push origin main`, `git push origin 0.1.1`, fast-forward ветки `release` до `main` и `git push origin release` (для запуска `.github/workflows/deploy-release.yml`).
 
 ## Planner
 ### Проход 1 — 2026-12-18 (сбор фактов и открытые вопросы)
