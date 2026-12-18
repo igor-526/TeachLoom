@@ -7,9 +7,10 @@
 ## Архитектура
 
 - `services/backend` — FastAPI (Python `3.15.3`, `uv`), Clean Architecture:
-  - `src/api` — тонкие HTTP-маршруты (только `GET`/`POST`/`DELETE`, пути по UUID);
+  - `src/api` — тонкие HTTP-маршруты (только `GET`/`POST`/`DELETE`, пути по UUID;
+    для файлового ресурса `/projects` — по полному имени каталога);
   - `src/core` — сущности (`entities`), исключения (`exceptions`), протоколы
-    репозиториев (`protocols`), схемы (`schemas/api`, `schemas/projections`),
+    репозиториев и утилит (`protocols`), схемы (`schemas/api`, `schemas/projections`),
     доменные сервисы (`services`);
   - `src/models` — таблицы SQLAlchemy Core на общем `utils.basemodel.metadata`;
   - `src/repositories` — реализации репозиториев на базе `AbstractRepository`;
@@ -37,6 +38,9 @@
    в обоих файлах):
    - `.docker-compose/.env.example` → `.docker-compose/.env`
    - `services/backend/.env.example` → `services/backend/.env`
+     (при необходимости задайте абсолютный `PROJECTS_PATH`, по умолчанию `/srv/PresentationMaster/output`;
+     каталог должен существовать на хосте и монтируется в `backend-service` только для чтения;
+     при переопределении запускайте Compose через `make be` или `--env-file services/backend/.env`)
    - `services/frontend/.env.example` → `services/frontend/.env.local` (для `npm run dev`)
 2. Создайте внешнюю Docker-сеть (если ещё не создана) и запустите сервисы:
 
@@ -62,6 +66,7 @@ make fe
 - [Frontend](docs/instructions/frontend.md)
 - [Makefile](docs/instructions/makefile.md)
 - [GET /health](docs/instructions/api-health.md)
+- Чтение проектов (`/projects`, `PROJECTS_PATH`) — см. [инструкцию backend](docs/instructions/backend.md#чтение-проектов-projects_path)
 - [Smoke-проверка](docs/instructions/smoke.md)
 - [Агентный процесс](docs/instructions/agents.md) и [AGENTS.md](AGENTS.md)
 - [Changelog](docs/CHANGELOG.md)

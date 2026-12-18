@@ -1,1 +1,3 @@
-__all__: list[str] = []
+from .projects_service import ProjectsService
+
+__all__ = ["ProjectsService"]

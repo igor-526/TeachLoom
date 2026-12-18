@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from api.projects import router as projects_router
 from core.exceptions import ClientError, NotFoundError
 from settings import settings
 from utils.configure_sentry import configure_sentry
@@ -52,6 +53,8 @@ app = Application(
         500: {"description": "Internal Server Error", "content": error_content},
     },
 )
+
+app.include_router(projects_router)
 
 app.add_middleware(
     CORSMiddleware,

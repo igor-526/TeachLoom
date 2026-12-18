@@ -46,9 +46,21 @@
    Новые таблицы зарегистрированы в `models/__init__.py` и покрыты миграцией Alembic.
 7. **Async CM:** `@asynccontextmanager` / `Depends`-generators → `AsyncGenerator`,
    не `AsyncIterator`.
-8. **depends по слоям:** `depends/services.py` — только фабрики сервисов;
-   `depends/repositories.py` — только фабрики репозиториев; внешние адаптеры —
-   в отдельных модулях `depends/`.
+8. **depends и группировка утилит:** `depends/services.py` — только фабрики сервисов;
+   `depends/repositories.py` — только фабрики репозиториев; DI-фабрики утилит и
+   инфраструктурных адаптеров группируются в `depends/utils.py`, а их протоколы —
+   в пакете `core/protocols/utils/` (модули `*_protocol.py`, реэкспорт через
+   `core/protocols/utils/__init__.py`, по аналогии с `core/protocols/repositories/`):
+   снаружи пакета импорт только `from core.protocols.utils import ...`, внутри —
+   относительные импорты, `from core.protocols.utils.<module> import ...` запрещён.
+   Доменные ресурсы (Entity, репозитории, их протоколы и сервисы) остаются
+   разделёнными по ресурсу.
+8a. **Нейминг протоколов и сервисов:** классы протоколов оканчиваются на `Protocol`,
+    классы сервисов — на `Service`; файлы протоколов — на `_protocol.py`, файлы
+    сервисов — на `_service.py` (кроме `__init__.py`).
+8b. **Backend Docker Compose:** в `.docker-compose/docker-compose.backend.yml`
+    отсутствует секция `environment:` — все переменные окружения backend описываются
+    в `services/backend/.env` (и `.env.example`) и передаются через `env_file`.
 9. **Одна сессия на HTTP-запрос:** DI репозиториев только через `Depends(get_session)`;
    нет отдельного `SessionFactory()` в `depends/` рядом с `get_session`.
 10. **HTTP-контракт и OpenAPI:** обработанные ошибки 400/404/500 содержат только

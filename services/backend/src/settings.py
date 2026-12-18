@@ -1,5 +1,6 @@
 import json
 from functools import cached_property
+from pathlib import Path
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,6 +11,23 @@ DEFAULT_CORS_ORIGINS = [
     "http://localhost:3400",
     "http://127.0.0.1:3400",
 ]
+
+
+class ProjectsSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="PROJECTS_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+    path: Path = Field(default=Path("/srv/PresentationMaster/output"))
+
+    @field_validator("path")
+    @classmethod
+    def absolute_path(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            raise ValueError("PROJECTS_PATH должен быть абсолютным")
+        return value
 
 
 class Settings(BaseSettings):
@@ -66,3 +84,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+projects_settings = ProjectsSettings()

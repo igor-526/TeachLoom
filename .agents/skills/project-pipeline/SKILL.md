@@ -109,10 +109,22 @@ router список готовности. Новые требования воз
 - `@asynccontextmanager`/Depends-generators — `AsyncGenerator`, не `AsyncIterator`.
 - В SQLAlchemy-моделях строковые колонки — `String(length)`, не `Text`;
   enum — `StrEnum` + `String(len)`; без доменных `CheckConstraint` в metadata.
+- Классы протоколов оканчиваются на `Protocol`, классы сервисов — на `Service`;
+  файлы протоколов оканчиваются на `_protocol.py`, файлы сервисов — на `_service.py`
+  (кроме `__init__.py`).
 - Файлы репозиториев именуются с суффиксом `_repository` (кроме `abstract_repository.py`);
   SQL остаётся в репозитории без helper-модулей `_queries`.
 - `depends/services.py` — только фабрики сервисов; `depends/repositories.py` —
-  только фабрики репозиториев; внешние адаптеры — в отдельных модулях `depends/`.
+  только фабрики репозиториев; DI-фабрики утилит/инфраструктурных адаптеров
+  группируются в `depends/utils.py`, а их протоколы — в пакете `core/protocols/utils/`
+  (модули `*_protocol.py`, реэкспорт через `core/protocols/utils/__init__.py`, по
+  аналогии с `core/protocols/repositories/`): снаружи пакета импорт только
+  `from core.protocols.utils import ...`, внутри — относительные импорты,
+  `from core.protocols.utils.<module> import ...` запрещён. Доменные ресурсы
+  (Entity, репозитории, их протоколы и сервисы) остаются разделёнными по ресурсу.
+- В `.docker-compose/docker-compose.backend.yml` не добавлять секцию `environment:`:
+  все переменные окружения backend описываются в `services/backend/.env`
+  (и `.env.example`) и передаются через `env_file`.
 - HTTP DI репозиториев — общий `Depends(get_session)` (одна сессия на запрос);
   нельзя смешивать с отдельным `SessionFactory()` в `depends/`.
 - В эндпоинтах не заводить модульные алиасы `X = Annotated[..., Depends(...)]` —

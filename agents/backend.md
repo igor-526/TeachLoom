@@ -56,12 +56,24 @@ frontend compose/Dockerfile, CORS и frontend skills/инструкции. Пр�
 - Репозиторий не владеет lifecycle сессии: не создавайте `async_sessionmaker` и
   не открывайте транзакцию как владелец снаружи переданной сессии; commit/rollback
   выполняет `utils.database.get_session`.
+- Классы протоколов оканчиваются на `Protocol`, классы сервисов — на `Service`;
+  файлы протоколов оканчиваются на `_protocol.py`, файлы сервисов — на `_service.py`
+  (кроме `__init__.py`).
 - SQL храните в файлах репозиториев, без отдельных helper-модулей запросов (`_queries`).
   Файлы репозиториев именуйте с суффиксом `_repository`; исключение — `abstract_repository.py`.
 - Одна сессия на HTTP-запрос: все фабрики репозиториев в `depends/repositories.py`
   принимают `Depends(get_session)`. Запрещён отдельный `SessionFactory()` в `depends/`.
 - `depends/services.py` — только фабрики сервисов; `depends/repositories.py` —
-  только фабрики репозиториев; внешние адаптеры — в отдельных файлах `depends/`.
+  только фабрики репозиториев; DI-фабрики утилит/инфраструктурных адаптеров
+  группируются в `depends/utils.py`, их протоколы — в пакете `core/protocols/utils/`
+  (модули `*_protocol.py`, реэкспорт через `core/protocols/utils/__init__.py`, по
+  аналогии с `core/protocols/repositories/`): снаружи пакета импорт только
+  `from core.protocols.utils import ...`, внутри — относительные импорты,
+  `from core.protocols.utils.<module> import ...` запрещён. Доменные ресурсы
+  (Entity, репозитории, их протоколы и сервисы) остаются разделёнными по ресурсу.
+- В `.docker-compose/docker-compose.backend.yml` не добавляйте секцию `environment:` —
+  все переменные окружения backend описываются в `services/backend/.env`
+  (и `.env.example`) и передаются через `env_file`.
 - `@asynccontextmanager` и generator-зависимости `Depends` аннотируйте как
   `AsyncGenerator`, не `AsyncIterator`.
 - Настройки приложения — только в `settings.py` (`pydantic-settings`). CORS по
