@@ -65,7 +65,7 @@
     - `teachloom-db` — `0.0.0.0:5473->5432/tcp` (`Up`)
   - Сеть `teachloom_network`: подключены `teachloom-backend-service`, `teachloom-db`, `teachloom-frontend-service`.
   - Volume `teachloom_db_data` (`docker volume inspect`): сохранён с label `com.docker.compose.project=scripter-infra` (создан ранее под `scripter-infra`, версия Compose `5.8.1`).
-- **Статус передачи и текущая роль:** реализация выполнена напрямую до включения пайплайна; change `001-init` оформлен и провалидирован; бриф заполнен. Независимый `quality_gate` **не выполнялся**. «Принято gate» не означает «закрыто/выпущено».
+- **Статус передачи и текущая роль:** синхронизировано в `openspec/specs/` (`backend-http-foundation`, `database-migrations`, `frontend-shell`, `local-runtime-orchestration`) и архивировано в `openspec/changes/archive/2026-12-18-001-init/` по прямой команде пользователя (2026-12-18, без `quality_gate` — bootstrap-исключение подтверждено пользователем; `frontend-shell` согласована с приоритетом `004-frontend`). Коммит, bump версии, тег, push и смена ветки **не** запрашивались и **не** выполнялись.
 
 ## Правила совместного заполнения
 
@@ -83,6 +83,27 @@
 - **Следующий шаг (на усмотрение пользователя):**
   1. При необходимости — запустить независимую проверку `quality_gate` с записью в секцию `## Quality_gate`.
   2. По отдельной прямой команде пользователя — выполнить финальную синхронизацию delta specs в `openspec/specs/`, архивирование `openspec/changes/001-init` и создание первого git-коммита.
+
+### Проход 2 — 2026-12-18 (завершение: sync, archive)
+
+- **Основание:** прямая команда пользователя «Синхронизируй и заархивируй change 001 и 003» и явное подтверждение по `001-init`: «004 в приоритете. Боковое меню будет. На проход забиваем».
+- **Отступление от `completion` skill (подтверждено пользователем):** независимый `quality_gate` для `001-init` не запускался (bootstrap-исключение; код уже закоммичен в `27524fa`).
+- **Разрешение конфликта с `004-frontend`:** исходный delta-файл `openspec/changes/archive/2026-12-18-001-init/specs/frontend-shell/spec.md` сохранён без изменений как исторический артефакт; при создании `openspec/specs/frontend-shell/spec.md` в требовании `Общая оболочка приложения и стартовая страница` и сценарии `Открытие главной страницы` сняты противоречащие `004-frontend` формулировки («без бокового меню», отсутствие `aside`/`navigation`, пустая стартовая заглушка) с отсылкой к `frontend-navigation` и `projects-ui`.
+- **Синхронизация main specs (`openspec-sync-specs`):**
+  - Использованы ранее полученные без ошибок входные данные `openspec list --json` (`completedTasks: 17`, `totalTasks: 17`, `status: "complete"`), `openspec status --change "001-init" --json` (`isComplete: true`, 4/4 артефакта `done`), `openspec instructions archive --change "001-init" --json` (`lifecycle`/`lifecycleError` отсутствуют), `openspec instructions specs --change "001-init" --json` (`rules` отсутствуют).
+  - Созданы 4 новые main specs (`# <capability> Specification`, `## Requirements`, `## Purpose` перенесён дословно):
+    - `openspec/specs/backend-http-foundation/spec.md` (4 требования);
+    - `openspec/specs/database-migrations/spec.md` (3 требования);
+    - `openspec/specs/frontend-shell/spec.md` (3 требования, с согласованием требования `Общая оболочка приложения и стартовая страница` с `004-frontend`);
+    - `openspec/specs/local-runtime-orchestration/spec.md` (4 требования).
+  - `diff -u` подтвердил, что для `backend-http-foundation`, `database-migrations` и `local-runtime-orchestration` изменены только заголовки `# Spec Delta` → `# <capability> Specification` и `## ADDED Requirements` → `## Requirements`, а для `frontend-shell` — дополнительно только указанные строки первого требования и первого сценария.
+  - `openspec validate --specs` (exit `0`) и `openspec validate --specs --strict` (exit `0`) → `Totals: 10 passed, 0 failed (10 items)`.
+- **Архивирование (`openspec-archive-change`):**
+  - Проверено отсутствие `openspec/changes/archive/2026-12-18-001-init`.
+  - Выполнен `mv /srv/TeachLoom/openspec/changes/001-init /srv/TeachLoom/openspec/changes/archive/2026-12-18-001-init` (exit `0`, перенесены все 8 файлов включая `.openspec.yaml`).
+  - `openspec list --specs` (exit `0`) → 10 main specs.
+  - `openspec list --json` (exit `0`) → `001-init` отсутствует среди активных changes.
+- **Версионирование, git и изоляция:** `HEAD` `8a0c22877dcf9208967a45884e6c0b7aa81e86cd`. Выпуск не запрошен; изменения в `docs/CHANGELOG.md` не вносились. Неразрешённые и невыполненные действия: git commit, bump версии, release commit, создание тега, смена ветки, `git push`. Параллельные изменения в репозитории (в том числе по `003`, `005-teacher-access-system`, `006-projects-access`) и защищённые `Makefile` не затрагивались.
 
 ## Planner
 

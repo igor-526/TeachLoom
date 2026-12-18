@@ -68,5 +68,6 @@ make fe
 - [GET /health](docs/instructions/api-health.md)
 - Чтение проектов (`/projects`, `PROJECTS_PATH`) — см. [инструкцию backend](docs/instructions/backend.md#чтение-проектов-projects_path)
 - [Smoke-проверка](docs/instructions/smoke.md)
+- Инфраструктура сервера и CI/CD проектов — локально в `.infra/docs/` (каталог исключён из git через `.gitignore`; без приватных ключей, токенов и паролей)
 - [Агентный процесс](docs/instructions/agents.md) и [AGENTS.md](AGENTS.md)
 - [Changelog](docs/CHANGELOG.md)
