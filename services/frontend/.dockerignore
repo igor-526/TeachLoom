@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+npm-debug.log*
+Dockerfile
+.dockerignore
+README.md
+*.md
+coverage
+.playwright-syslibs
+test-results
+playwright-report
+e2e
+playwright.config.ts
+scripts/test-e2e.sh

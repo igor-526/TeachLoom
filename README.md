@@ -1,0 +1,67 @@
+# TeachLoom
+
+Личный проект помощи преподавателю английского и китайского языков.
+Первая запланированная функция — отображение и менеджмент веб-презентаций
+на основе доступов.
+
+## Архитектура
+
+- `services/backend` — FastAPI (Python `3.15.3`, `uv`), Clean Architecture:
+  - `src/api` — тонкие HTTP-маршруты (только `GET`/`POST`/`DELETE`, пути по UUID);
+  - `src/core` — сущности (`entities`), исключения (`exceptions`), протоколы
+    репозиториев (`protocols`), схемы (`schemas/api`, `schemas/projections`),
+    доменные сервисы (`services`);
+  - `src/models` — таблицы SQLAlchemy Core на общем `utils.basemodel.metadata`;
+  - `src/repositories` — реализации репозиториев на базе `AbstractRepository`;
+  - `src/depends` — фабрики DI (единая `AsyncSession` на HTTP-запрос);
+  - `src/migration` — миграции Alembic (PostgreSQL 17).
+- `services/frontend` — Next.js App Router (CSR-only, Node 26), React 19,
+  TypeScript, Ant Design, Zod, Vitest, Playwright.
+- `openspec` — спецификации и changes (все артефакты на русском языке).
+
+Обработанные HTTP-ошибки `400`/`404`/`500` содержат только строковый `detail`
+без traceback при любом `DEBUG`.
+
+## Порты
+
+| Сервис | Порт на хосте | Примечание |
+|---|---|---|
+| Backend API | `8400` | Docker (`8400:8000`) |
+| Frontend (Docker) | `3400` | Production standalone-сборка |
+| Frontend (dev) | `3401` | `npm run dev` / `make fe-dev` |
+| PostgreSQL | `EXPOSE_DB_PORT` | Задаётся в `.docker-compose/.env` (по умолчанию `5473`) |
+
+## Быстрый старт
+
+1. Скопируйте шаблоны окружения и заполните учётные данные (одинаковые для БД
+   в обоих файлах):
+   - `.docker-compose/.env.example` → `.docker-compose/.env`
+   - `services/backend/.env.example` → `services/backend/.env`
+   - `services/frontend/.env.example` → `services/frontend/.env.local` (для `npm run dev`)
+2. Создайте внешнюю Docker-сеть (если ещё не создана) и запустите сервисы:
+
+```sh
+docker network inspect teachloom_network >/dev/null 2>&1 || docker network create teachloom_network
+make infra
+make build
+make be-migrate
+make be
+make fe
+```
+
+## Проверки
+
+- Backend: `make format`, `make lint`, `make test` (coverage >= 90%),
+  `cd services/backend && uv run basedpyright`.
+- Frontend: `cd services/frontend && npm run lint && npm run typecheck && npm test && npm run build`.
+- E2E (Playwright): `cd services/frontend && npm run test:e2e`.
+
+## Документация
+
+- [Backend](docs/instructions/backend.md)
+- [Frontend](docs/instructions/frontend.md)
+- [Makefile](docs/instructions/makefile.md)
+- [GET /health](docs/instructions/api-health.md)
+- [Smoke-проверка](docs/instructions/smoke.md)
+- [Агентный процесс](docs/instructions/agents.md) и [AGENTS.md](AGENTS.md)
+- [Changelog](docs/CHANGELOG.md)

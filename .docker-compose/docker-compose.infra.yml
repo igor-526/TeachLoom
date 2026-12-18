@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:17
+    container_name: teachloom-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_NAME}
+    expose:
+      - 5432
+    ports:
+      - "${EXPOSE_DB_PORT}:5432"
+    volumes:
+      - teachloom_db_data:/var/lib/postgresql/data
+    networks:
+      - teachloom_network
+
+networks:
+  teachloom_network:
+    external: true
+
+volumes:
+  teachloom_db_data:
+    name: teachloom_db_data
+

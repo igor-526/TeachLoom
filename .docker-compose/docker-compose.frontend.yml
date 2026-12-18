@@ -1,0 +1,25 @@
+services:
+  frontend-service:
+    build:
+      context: ../services/frontend
+      dockerfile: Dockerfile
+      args:
+        # Host URL для браузера (published backend port), не docker DNS.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8400}
+    image: teachloom-frontend:latest
+    container_name: teachloom-frontend-service
+    restart: always
+    expose:
+      - "3400"
+    ports:
+      - "3400:3400"
+    environment:
+      PORT: "3400"
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8400}
+    networks:
+      - teachloom_network
+
+networks:
+  teachloom_network:
+    external: true
