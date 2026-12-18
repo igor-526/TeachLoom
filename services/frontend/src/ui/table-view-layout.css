@@ -1,0 +1,53 @@
+.table-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+
+.table-view__toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.table-view__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.table-view__body .ant-table-wrapper,
+.table-view__body .ant-table-wrapper > .ant-spin,
+.table-view__body .ant-spin-nested-loading,
+.table-view__body .ant-spin-container,
+.table-view__body .ant-table,
+.table-view__body .ant-table-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.table-view__body .ant-table-header {
+  flex-shrink: 0;
+}
+
+.table-view__body .ant-table-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto !important;
+  max-height: none !important;
+}

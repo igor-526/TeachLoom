@@ -21,3 +21,9 @@ export type SortIndicatorProps = {
   state: SortState;
   onCycle?: () => void;
 };
+
+export type TableViewLayoutProps = {
+  toolbar?: ReactNode;
+  children: ReactNode;
+  className?: string;
+};
