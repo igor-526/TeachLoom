@@ -3,7 +3,10 @@
 import { Button, Checkbox, Popover, Space } from "antd";
 import { FilterOutlined } from "@ant-design/icons";
 import { useState } from "react";
-import type { EnumFilterPopoverProps, EnumFilterValue } from "@/types/ui/filters";
+import type {
+  EnumFilterPopoverProps,
+  EnumFilterValue,
+} from "@/types/ui/filters";
 import { filterIconColor, isEnumFilterActive } from "./filterTrigger";
 
 export function EnumFilterPopover({
@@ -12,6 +15,7 @@ export function EnumFilterPopover({
   defaultValue = [],
   onChange,
   trigger,
+  ariaLabel = "enum-filter",
 }: EnumFilterPopoverProps) {
   const controlled = value !== undefined;
   const [open, setOpen] = useState(false);
@@ -48,7 +52,7 @@ export function EnumFilterPopover({
           type="text"
           size="small"
           icon={<FilterOutlined style={{ color: iconColor }} />}
-          aria-label="enum-filter"
+          aria-label={ariaLabel}
           data-active={active ? "true" : "false"}
           style={{ color: iconColor }}
         />

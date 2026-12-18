@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -167,3 +167,22 @@ async def test_verify_access_teacher_and_student_flows() -> None:
     repo.get_by_token.return_value = None
     with pytest.raises(UnauthorizedError):
         await service.verify_access("/demo/", is_teacher=False, access_cookie="tok_deleted")
+
+
+async def test_to_response_normalizes_offsets_to_utc() -> None:
+    service, repo, _ = _make_service()
+    msk = timezone(timedelta(hours=3))
+    created = datetime(2026, 12, 18, 13, 0, 0, tzinfo=msk)
+    expires = datetime(2026, 12, 19, 13, 0, 0, tzinfo=msk)
+    repo.list_active_by_project_name.return_value = [
+        ProjectAccess(project_name="demo", name="Смещение", token="tok_tz", created_at=created, expires_at=expires),
+        ProjectAccess(project_name="demo", name="Бессрочно", token="tok_inf", created_at=created, expires_at=None),
+    ]
+
+    result = await service.list_accesses("demo")
+    assert result[0].created_at == datetime(2026, 12, 18, 10, 0, 0, tzinfo=UTC)
+    assert result[0].created_at.tzinfo is UTC
+    assert result[0].expires_at == datetime(2026, 12, 19, 10, 0, 0, tzinfo=UTC)
+    assert result[0].expires_at is not None and result[0].expires_at.tzinfo is UTC
+    assert result[1].created_at.tzinfo is UTC
+    assert result[1].expires_at is None

@@ -2,6 +2,11 @@
 
 ## Не выпущено
 
+- **Таблица проектов и форматирование (`008_table_improve`):**
+  - **Backend (BREAKING для некорректных `meta.json`):** даты `created_at`, `updated_at` и `changes[].dt` обязаны быть строками ISO 8601 с явным часовым поясом (`Z` или `±HH:MM`); наивные даты, даты без времени, числовые строки и нестроковые значения отклоняются (пропуск в `GET /projects`, HTTP `500` в `GET /projects/{project_name}`).
+  - **Backend:** даты проектов (`ProjectCard`, `ProjectChange`) и доступов (`ProjectAccessResponse`) нормализуются в UTC с суффиксом `Z`; в `ProjectCard`/`ProjectDetail` добавлено вычисляемое поле `language` (`^eng_` → `"EN"`, `^cn_` → `"CN"` регистронезависимо, иначе `""`); в `GET /projects` добавлены серверные фильтрация (`language` ИЛИ, `name`/`description` regex CI до 200 символов) и одиночная сортировка (`sort_by=language|name|description`, `sort_dir=asc|desc`, tie-breaker `project_name ASC`) с HTTP `400` на невалидные параметры без `422` в OpenAPI.
+  - **Frontend:** добавлены общие хелперы `src/lib/date.ts` (`Сегодня/Вчера/Завтра в HH:MM` и `dd.mm.yyyy HH:MM` в локальной зоне браузера) и `src/lib/text.ts` (обрезка до `<= max` символов); в таблицу проектов добавлена колонка «Язык», обрезка «Наименования» (50) и «Описания» (90) с `Tooltip` при обрезке, серверные фильтры (debounce `300 мс` для текста) и одиночная сортировка в шапках, кнопка «Сбросить» в заголовке и сохранение смонтированной таблицы при ошибке; обновлены `ProjectDetailDrawer` и `ProjectAccessesDrawer` на общий форматтер дат.
+
 - **Frontend (`NEXT_PUBLIC_API_BASE_URL=auto`):** добавлено автоматическое определение адреса backend как `${protocol}//api.${hostname}` в браузере (без дублирования `api.`, с явной ошибкой на SSR, `localhost`, IP и хостах без точки) для переиспользования одного образа между инстансами.
 - **CI/CD и деплой:** добавлен единый workflow `.github/workflows/deploy-release.yml` (параллельные проверки → сборка и публикация образов в GHCR → деплой по SSH через `openssh-client`), инструкция `docs/instructions/deploy.md` и серверная инфраструктура мультиинстансного деплоя без Docker Compose с манифестом инстансов, системным `nginx`/HTTPS и `ufw`.
 

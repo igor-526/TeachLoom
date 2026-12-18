@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
@@ -203,3 +203,32 @@ def test_openapi_project_accesses_contract(monkeypatch: pytest.MonkeyPatch, tmp_
             responses = schema["paths"][route][method]["responses"]
             assert set(responses) == {"200", "400", "401", "404", "500"}
             assert "422" not in responses
+
+
+def test_access_dates_serialized_as_utc_z(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    client, repo = _setup(monkeypatch, tmp_path, auth_enabled=False)
+    msk = timezone(timedelta(hours=3))
+    access_with_exp = ProjectAccess(
+        project_name="demo project",
+        name="Временный",
+        token="tok-z-1",
+        created_at=datetime(2026, 12, 18, 13, 0, 0, tzinfo=msk),
+        expires_at=datetime(2099, 12, 18, 13, 0, 0, tzinfo=msk),
+    )
+    access_perm = ProjectAccess(
+        project_name="demo project",
+        name="Бессрочный",
+        token="tok-z-2",
+        created_at=datetime(2026, 12, 18, 14, 0, 0, tzinfo=msk),
+        expires_at=None,
+    )
+    repo.items[access_with_exp.id] = access_with_exp
+    repo.items[access_perm.id] = access_perm
+
+    response = client.get("/projects/demo%20project/accesses")
+    assert response.status_code == 200
+    by_name = {item["name"]: item for item in response.json()}
+    assert by_name["Временный"]["created_at"] == "2026-12-18T10:00:00Z"
+    assert by_name["Временный"]["expires_at"] == "2099-12-18T10:00:00Z"
+    assert by_name["Бессрочный"]["created_at"] == "2026-12-18T11:00:00Z"
+    assert by_name["Бессрочный"]["expires_at"] is None

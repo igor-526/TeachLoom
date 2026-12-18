@@ -12,6 +12,9 @@ export function TextFilterPopover({
   onChange,
   placeholder = "Поиск",
   trigger,
+  ariaLabel = "text-filter",
+  inputAriaLabel = "text-filter-input",
+  allowClear = false,
 }: TextFilterPopoverProps) {
   const controlled = value !== undefined;
   const [open, setOpen] = useState(false);
@@ -23,9 +26,10 @@ export function TextFilterPopover({
   const content = (
     <Space orientation="vertical" style={{ width: 220 }}>
       <Input
-        aria-label="text-filter-input"
+        aria-label={inputAriaLabel}
         placeholder={placeholder}
         value={current}
+        allowClear={allowClear}
         onChange={(e) => {
           const next = e.target.value;
           if (!controlled) setDraft(next);
@@ -47,7 +51,7 @@ export function TextFilterPopover({
           type="text"
           size="small"
           icon={<FilterOutlined style={{ color: iconColor }} />}
-          aria-label="text-filter"
+          aria-label={ariaLabel}
           data-active={active ? "true" : "false"}
           style={{ color: iconColor }}
         />

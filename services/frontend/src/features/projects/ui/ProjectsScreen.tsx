@@ -1,13 +1,14 @@
 "use client";
 
-import { Alert, App, Button, Typography } from "antd";
+import { FilterOutlined } from "@ant-design/icons";
+import { Alert, App, Button, Tooltip, Typography } from "antd";
 import { useCallback, useState } from "react";
 import type { CreateProjectAccessRequestDto } from "@/types/api/projectAccess";
 import type { ProjectCardDto } from "@/types/api/projects";
 import { TableViewLayout } from "@/ui";
 import { useProjectAccesses } from "../hooks/useProjectAccesses";
 import { useProjectDetail } from "../hooks/useProjectDetail";
-import { useProjectsList } from "../hooks/useProjectsList";
+import { useProjectsFilters, useProjectsList } from "../hooks/useProjectsList";
 import {
   createProjectAccess,
   createTeacherEntry,
@@ -32,7 +33,10 @@ function toSelected(project: ProjectCardDto): SelectedProject {
 
 export function ProjectsScreen() {
   const { message } = App.useApp();
-  const { projects, loading, error, reload } = useProjectsList();
+  const filters = useProjectsFilters();
+  const { projects, loading, error, reload } = useProjectsList(
+    filters.appliedQuery,
+  );
   const [selectedProject, setSelectedProject] =
     useState<SelectedProject | null>(null);
   const [accessesProject, setAccessesProject] =
@@ -113,33 +117,71 @@ export function ProjectsScreen() {
             <Typography.Title level={4} style={{ margin: 0 }}>
               Проекты
             </Typography.Title>
-            <div data-testid="projects-toolbar-actions" aria-hidden="true" />
+            <div data-testid="projects-toolbar-actions">
+              <Tooltip title="Сбросить все фильтры">
+                <Button
+                  danger
+                  variant="outlined"
+                  icon={<FilterOutlined />}
+                  disabled={filters.isResetDisabled}
+                  onClick={filters.reset}
+                >
+                  Сбросить
+                </Button>
+              </Tooltip>
+            </div>
           </div>
         }
       >
-        {error ? (
-          <div style={{ padding: 16 }}>
-            <Alert
-              type="error"
-              showIcon
-              title={error}
-              action={
-                <Button size="small" onClick={reload}>
-                  Повторить
-                </Button>
-              }
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            height: "100%",
+            minHeight: 0,
+          }}
+        >
+          {error ? (
+            <div style={{ padding: "12px 16px 0", flexShrink: 0 }}>
+              <Alert
+                type="error"
+                showIcon
+                title={error}
+                action={
+                  <Button size="small" onClick={reload}>
+                    Повторить
+                  </Button>
+                }
+              />
+            </div>
+          ) : null}
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            <ProjectsTable
+              projects={projects}
+              loading={loading}
+              languages={filters.languages}
+              nameFilter={filters.name}
+              descriptionFilter={filters.description}
+              sortBy={filters.sortBy}
+              sortDir={filters.sortDir}
+              onLanguagesChange={filters.setLanguages}
+              onNameFilterChange={filters.setName}
+              onDescriptionFilterChange={filters.setDescription}
+              onSortCycle={filters.cycleSort}
+              onSelectProject={handleSelectProject}
+              onOpenProject={(project) => void handleOpenProject(project)}
+              onOpenAccesses={handleOpenAccesses}
+              onShareProject={handleShareProject}
             />
           </div>
-        ) : (
-          <ProjectsTable
-            projects={projects}
-            loading={loading}
-            onSelectProject={handleSelectProject}
-            onOpenProject={(project) => void handleOpenProject(project)}
-            onOpenAccesses={handleOpenAccesses}
-            onShareProject={handleShareProject}
-          />
-        )}
+        </div>
       </TableViewLayout>
 
       <ProjectDetailDrawer

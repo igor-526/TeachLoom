@@ -4,6 +4,7 @@ import { ApiClientError } from "@/api";
 import { setApiNotifier } from "@/lib/notifications";
 import { server } from "@/test/msw";
 import {
+  buildProjectsQueryString,
   fetchProjectDetail,
   fetchProjects,
   INVALID_RESPONSE_MESSAGE,
@@ -15,6 +16,7 @@ const BASE = "http://api.test";
 const SAMPLE_CARD = {
   project_name: "proj_alpha",
   presentation_url: "http://127.0.0.1:8480/proj_alpha/",
+  language: "EN" as const,
   name: "Альфа",
   description: "Описание проекта",
   created_at: "2026-12-01T10:00:00Z",
@@ -136,6 +138,59 @@ describe("projects service", () => {
     );
 
     const err = await fetchProjectDetail("broken").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InvalidResponseError);
+    expect(errorNotifier).toHaveBeenCalledWith(INVALID_RESPONSE_MESSAGE);
+  });
+  it("buildProjectsQueryString собирает повторяемый language, игнорирует пробельные фильтры и пропускает sort_dir без sort_by", () => {
+    expect(buildProjectsQueryString()).toBe("");
+    expect(
+      buildProjectsQueryString({
+        languages: [],
+        name: "   ",
+        description: "",
+        sortBy: null,
+        sortDir: "desc",
+      }),
+    ).toBe("");
+    expect(
+      buildProjectsQueryString({
+        languages: ["", "EN"],
+        name: "kitchen$",
+        description: "игр",
+        sortBy: "language",
+        sortDir: "asc",
+      }),
+    ).toBe(
+      "language=&language=EN&name=kitchen%24&description=%D0%B8%D0%B3%D1%80&sort_by=language&sort_dir=asc",
+    );
+    expect(buildProjectsQueryString({ sortBy: "name", sortDir: null })).toBe(
+      "sort_by=name",
+    );
+  });
+
+  it("fetchProjects передаёт query-параметры в GET /projects", async () => {
+    let requestedSearch = "";
+    server.use(
+      http.get(`${BASE}/projects`, ({ request }) => {
+        requestedSearch = new URL(request.url).search;
+        return HttpResponse.json([SAMPLE_CARD]);
+      }),
+    );
+
+    await fetchProjects({ languages: ["", "CN"], sortBy: "name", sortDir: "desc" });
+    expect(requestedSearch).toBe(
+      "?language=&language=CN&sort_by=name&sort_dir=desc",
+    );
+  });
+
+  it("отклоняет ответ списка с недопустимым значением language", async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () =>
+        HttpResponse.json([{ ...SAMPLE_CARD, language: "RU" }]),
+      ),
+    );
+
+    const err = await fetchProjects().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(InvalidResponseError);
     expect(errorNotifier).toHaveBeenCalledWith(INVALID_RESPONSE_MESSAGE);
   });

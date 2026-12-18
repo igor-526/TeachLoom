@@ -53,8 +53,8 @@ class ProjectAccessService:
             project_name=access.project_name,
             name=access.name,
             url=self._build_access_url(access.project_name, access.token),
-            created_at=access.created_at,
-            expires_at=access.expires_at,
+            created_at=access.created_at.astimezone(UTC),
+            expires_at=access.expires_at.astimezone(UTC) if access.expires_at is not None else None,
         )
 
     @staticmethod

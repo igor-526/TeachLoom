@@ -12,6 +12,7 @@ type AuthStatus = {
 type ProjectCard = {
   project_name: string;
   presentation_url: string;
+  language: "" | "EN" | "CN";
   name: string;
   description: string;
   created_at: string;
@@ -26,6 +27,7 @@ const MOCK_PROJECTS: ProjectCard[] = [
   {
     project_name: "demo_project",
     presentation_url: "http://127.0.0.1:8480/demo_project/",
+    language: "",
     name: "Демо проект",
     description: "Описание для E2E-проверки авторизации",
     created_at: "2026-12-01T10:00:00Z",
@@ -127,9 +129,15 @@ test("главная страница TeachLoom: меню, таблица про
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(sider).not.toHaveClass(/ant-layout-sider-collapsed/);
 
-  // 3 колонки без сортировок, фильтров и пагинации
+  // 4 колонки с контролами сортировки/фильтров и без пагинации
   const headers = page.locator(".ant-table-thead th");
-  await expect(headers).toHaveText(["Наименование", "Описание", "Действия"]);
+  await expect(headers).toHaveText([
+    "Язык",
+    "Наименование",
+    "Описание",
+    "Действия",
+  ]);
+  await expect(page.getByRole("button", { name: /Сбросить/ })).toBeDisabled();
   await expect(page.locator(".ant-table-column-sorters")).toHaveCount(0);
   await expect(page.locator(".ant-table-filter-trigger")).toHaveCount(0);
   await expect(page.locator(".ant-pagination")).toHaveCount(0);
@@ -218,7 +226,7 @@ test("главная страница TeachLoom: меню, таблица про
     expect(detailResponse.status()).toBe(200);
     const detail = (await detailResponse.json()) as ProjectDetail;
 
-    await firstRow.locator("td").nth(1).click();
+    await firstRow.locator("td").nth(2).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
 
@@ -229,8 +237,9 @@ test("главная страница TeachLoom: меню, таблица про
     expect(wrapperBox!.x).toBeGreaterThanOrEqual(1280 * 0.5 - 4);
 
     await expect(dialog.getByText(detail.project_name, { exact: true })).toBeVisible();
-    await expect(dialog.getByText(detail.created_at).first()).toBeVisible();
-    await expect(dialog.getByText(detail.updated_at).first()).toBeVisible();
+    await expect(dialog.getByText("Язык", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Создан", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Обновлён", { exact: true })).toBeVisible();
     if (detail.changes.length === 0) {
       await expect(dialog.getByText("История изменений пуста")).toBeVisible();
     } else {

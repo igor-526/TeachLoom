@@ -3,16 +3,24 @@
 import { CaretDownOutlined, CaretUpOutlined } from "@ant-design/icons";
 import type { SortIndicatorProps } from "@/types/ui/primitives";
 
-export function SortIndicator({ state, onCycle }: SortIndicatorProps) {
+export function SortIndicator({
+  state,
+  onCycle,
+  ariaLabel,
+}: SortIndicatorProps) {
   const label =
-    state === "asc" ? "Сортировка по возрастанию" : state === "desc" ? "Сортировка по убыванию" : "Без сортировки";
+    state === "asc"
+      ? "Сортировка по возрастанию"
+      : state === "desc"
+        ? "Сортировка по убыванию"
+        : "Без сортировки";
 
   return (
     <button
       type="button"
       data-testid="sort-indicator"
       data-state={state}
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       onClick={onCycle}
       style={{
         display: "inline-flex",
@@ -35,7 +43,9 @@ export function SortIndicator({ state, onCycle }: SortIndicatorProps) {
       />
       <CaretDownOutlined
         data-testid="sort-desc"
-        style={{ opacity: state === "desc" ? 1 : state === "none" ? 0.35 : 0.2 }}
+        style={{
+          opacity: state === "desc" ? 1 : state === "none" ? 0.35 : 0.2,
+        }}
       />
     </button>
   );

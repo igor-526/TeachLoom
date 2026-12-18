@@ -4,7 +4,7 @@ from .project_accesses import (
     ProjectAccessActionResponse,
     ProjectAccessResponse,
 )
-from .projects import ProjectCard, ProjectChange, ProjectDetail
+from .projects import ProjectCard, ProjectChange, ProjectDetail, ProjectLanguage, ProjectSortBy, SortDir
 from .teacher_entry import TeacherEntryResponse
 
 __all__ = [
@@ -16,6 +16,9 @@ __all__ = [
     "ProjectCard",
     "ProjectChange",
     "ProjectDetail",
+    "ProjectLanguage",
+    "ProjectSortBy",
+    "SortDir",
     "TeacherEntryResponse",
     "TeacherLoginRequest",
 ]

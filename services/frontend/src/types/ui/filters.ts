@@ -43,6 +43,7 @@ export type EnumFilterPopoverProps = {
   defaultValue?: EnumFilterValue;
   onChange?: (value: EnumFilterValue) => void;
   trigger?: ReactNode;
+  ariaLabel?: string;
 };
 
 export type TextFilterPopoverProps = {
@@ -51,4 +52,7 @@ export type TextFilterPopoverProps = {
   onChange?: (value: TextFilterValue) => void;
   placeholder?: string;
   trigger?: ReactNode;
+  ariaLabel?: string;
+  inputAriaLabel?: string;
+  allowClear?: boolean;
 };

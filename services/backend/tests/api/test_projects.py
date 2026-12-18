@@ -18,15 +18,18 @@ from utils.projects import FileProjectsReader
 BASE_CARD = {
     "name": "Урок",
     "description": "Описание",
-    "created_at": "01.01",
-    "updated_at": "02.01",
+    "created_at": "2026-01-01T10:00:00Z",
+    "updated_at": "2026-01-02T10:00:00Z",
     "extra": {"sources": ["nested", {"k": 1}], "changes": [1, None]},
 }
 CARD = {
     **BASE_CARD,
     "sources": [{"material": str(index), "source": "教材", "page": index} for index in range(10)],
 }
-HISTORY = [{"dt": "02.01", "description": "Правка", "number": 2}, {"dt": "01.01", "description": "Начало"}]
+HISTORY = [
+    {"dt": "2026-01-02T10:00:00Z", "description": "Правка", "number": 2},
+    {"dt": "2026-01-01T10:00:00Z", "description": "Начало"},
+]
 ERROR = {"detail": "На сервере произошла ошибка"}
 PRESENTATIONS_BASE = "http://127.0.0.1:8480"
 NOT_FOUND_ROUTE = {"detail": "Ресурс не найден"}
@@ -56,12 +59,14 @@ def test_catalog(client: TestClient, tmp_path: Path) -> None:
     write_project(tmp_path / names[1], CARD)
     write_project(
         tmp_path / names[0],
-        dict(CARD, project_name="wrong", presentation_url="https://evil.invalid/", changes=HISTORY),
+        dict(CARD, project_name="wrong", presentation_url="https://evil.invalid/", language="CN", changes=HISTORY),
         "utf-8-sig",
     )
 
     expected_cards = [
-        dict(BASE_CARD, project_name=name, presentation_url=f"{PRESENTATIONS_BASE}/{quote(name, safe='')}/")
+        dict(
+            BASE_CARD, project_name=name, presentation_url=f"{PRESENTATIONS_BASE}/{quote(name, safe='')}/", language=""
+        )
         for name in names
     ]
     catalog = client.get("/projects")
@@ -92,6 +97,7 @@ def test_catalog(client: TestClient, tmp_path: Path) -> None:
             **BASE_CARD,
             "project_name": "a",
             "presentation_url": f"{PRESENTATIONS_BASE}/a/",
+            "language": "",
             "name": "Новое",
             "changes": [],
         }
@@ -139,7 +145,7 @@ def test_missing_and_special_files(client: TestClient, tmp_path: Path) -> None:
     os.mkfifo(tmp_path / "fifo/meta.json")
     (tmp_path / "directory/meta.json").mkdir()
     assert client.get("/projects").json() == [
-        dict(BASE_CARD, project_name="good", presentation_url=f"{PRESENTATIONS_BASE}/good/")
+        dict(BASE_CARD, project_name="good", presentation_url=f"{PRESENTATIONS_BASE}/good/", language="")
     ]
     for name in ("missing", "link", "file", "empty", "linked", "fifo", "directory"):
         response = client.get(f"/projects/{name}")
@@ -163,7 +169,25 @@ def test_invalid_names(client: TestClient) -> None:
 def test_corrupt_projects(client: TestClient, tmp_path: Path) -> None:
     write_project(tmp_path / "good", CARD)
     for index, data in enumerate(
-        ([], {}, dict(CARD, changes=None), dict(CARD, changes=[{}]), dict(CARD, changes="invalid"))
+        (
+            [],
+            {},
+            dict(CARD, changes=None),
+            dict(CARD, changes=[{}]),
+            dict(CARD, changes=["not-dict"]),
+            dict(CARD, changes="invalid"),
+            {k: v for k, v in CARD.items() if k != "created_at"},
+            {k: v for k, v in CARD.items() if k != "updated_at"},
+            dict(CARD, created_at="2026-12-18T10:00:00"),
+            dict(CARD, created_at="2026-12-18"),
+            dict(CARD, created_at="01.01"),
+            dict(CARD, created_at="1700000000"),
+            dict(CARD, created_at=1700000000),
+            dict(CARD, created_at=None),
+            dict(CARD, updated_at="2026-12-18T10:00:00"),
+            dict(CARD, changes=[{"dt": "2026-12-18T10:00:00", "description": "Без зоны"}]),
+            dict(CARD, changes=[{"dt": "01.01", "description": "Числовая строка"}]),
+        )
     ):
         write_project(tmp_path / str(index), data)
     for name, raw in (
@@ -184,7 +208,7 @@ def test_corrupt_projects(client: TestClient, tmp_path: Path) -> None:
 
     with patch("os.open", guarded):
         assert client.get("/projects").json() == [
-            dict(BASE_CARD, project_name="good", presentation_url=f"{PRESENTATIONS_BASE}/good/")
+            dict(BASE_CARD, project_name="good", presentation_url=f"{PRESENTATIONS_BASE}/good/", language="")
         ]
         for folder in tmp_path.iterdir():
             if folder.name != "good":
@@ -265,3 +289,146 @@ def test_contract(client: TestClient) -> None:
         for name, field in dto.model_json_schema()["properties"].items():
             assert re.search("[А-Яа-яЁё]", field.get("description", "")), f"{dto.__name__}.{name}"
             assert public["properties"][name]["description"] == field["description"]
+
+    list_params = {
+        param["name"]: param
+        for param in schema["paths"]["/projects"]["get"]["parameters"]
+        if param.get("in") == "query"
+    }
+    assert set(list_params) == {"language", "name", "description", "sort_by", "sort_dir"}
+    for param in list_params.values():
+        assert re.search("[А-Яа-яЁё]", param.get("description", "")), param["name"]
+
+    assert components["ProjectCard"]["properties"]["created_at"]["format"] == "date-time"
+    assert components["ProjectCard"]["properties"]["updated_at"]["format"] == "date-time"
+    assert components["ProjectChange"]["properties"]["dt"]["format"] == "date-time"
+    assert set(components["ProjectLanguage"]["enum"]) == {"", "EN", "CN"}
+    assert set(components["ProjectSortBy"]["enum"]) == {"language", "name", "description"}
+    assert set(components["SortDir"]["enum"]) == {"asc", "desc"}
+
+
+def test_dates_normalized_to_utc_z(client: TestClient, tmp_path: Path) -> None:
+    write_project(
+        tmp_path / "tz_project",
+        dict(
+            BASE_CARD,
+            created_at="2026-12-18T13:00:00+03:00",
+            updated_at="2026-12-18T05:30:00-05:00",
+            changes=[
+                {"dt": "2026-12-18T15:45:00+03:00", "description": "Позже"},
+                {"dt": "2026-12-18T08:00:00Z", "description": "Раньше"},
+            ],
+        ),
+    )
+    listing = client.get("/projects")
+    assert listing.status_code == 200
+    card = listing.json()[0]
+    assert card["created_at"] == "2026-12-18T10:00:00Z"
+    assert card["updated_at"] == "2026-12-18T10:30:00Z"
+
+    detail = client.get("/projects/tz_project")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["created_at"] == "2026-12-18T10:00:00Z"
+    assert body["updated_at"] == "2026-12-18T10:30:00Z"
+    assert [c["dt"] for c in body["changes"]] == ["2026-12-18T12:45:00Z", "2026-12-18T08:00:00Z"]
+
+
+def test_language_detection_and_override(client: TestClient, tmp_path: Path) -> None:
+    cases = {
+        "eng_lower": "EN",
+        "ENG_upper": "EN",
+        "cn_lower": "CN",
+        "Cn_mixed": "CN",
+        "en_short": "",
+        "other": "",
+    }
+    for folder, expected_lang in cases.items():
+        write_project(tmp_path / folder, dict(BASE_CARD, language="RU" if expected_lang else "EN"))
+
+    listing = client.get("/projects")
+    assert listing.status_code == 200
+    by_name = {item["project_name"]: item["language"] for item in listing.json()}
+    assert by_name == cases
+
+    for folder, expected_lang in cases.items():
+        detail = client.get(f"/projects/{folder}")
+        assert detail.status_code == 200
+        assert detail.json()["language"] == expected_lang
+
+
+def test_filter_and_sort(client: TestClient, tmp_path: Path) -> None:
+    items = [
+        ("eng_02", "Beta Kitchen", "Игры с детьми"),
+        ("eng_01", "alpha kitchen", "Диалоги"),
+        ("cn_02", "Alpha tea", "игровая практика"),
+        ("cn_01", "Gamma", "Разбор текста"),
+        ("misc_02", "Alpha room", "Пустое"),
+        ("misc_01", "Delta", "Игры и тесты"),
+    ]
+    for folder, title, desc in items:
+        write_project(tmp_path / folder, dict(BASE_CARD, name=title, description=desc))
+
+    # Без параметров — project_name ASC.
+    default_names = [p["project_name"] for p in client.get("/projects").json()]
+    assert default_names == sorted(folder for folder, _, _ in items)
+
+    # Повторяемый language (логика ИЛИ), включая пустую строку.
+    lang_filtered = [p["project_name"] for p in client.get("/projects?language=&language=EN").json()]
+    assert lang_filtered == ["eng_01", "eng_02", "misc_01", "misc_02"]
+
+    only_undefined = [p["project_name"] for p in client.get("/projects?language=").json()]
+    assert only_undefined == ["misc_01", "misc_02"]
+
+    # Регулярки name и description (логика И, регистронезависимо).
+    regex_filtered = [p["project_name"] for p in client.get("/projects?name=kitchen$&description=игр").json()]
+    assert regex_filtered == ["eng_02"]
+
+    # Пустые и пробельные фильтры игнорируются.
+    blank_filtered = [p["project_name"] for p in client.get("/projects?name=%20%20&description=").json()]
+    assert blank_filtered == default_names
+
+    # Сортировка по языку: EN (Английский), CN (Китайский), "" (Не определено), tie-breaker project_name ASC.
+    lang_asc = [p["project_name"] for p in client.get("/projects?sort_by=language&sort_dir=asc").json()]
+    assert lang_asc == ["eng_01", "eng_02", "cn_01", "cn_02", "misc_01", "misc_02"]
+
+    lang_desc = [p["project_name"] for p in client.get("/projects?sort_by=language&sort_dir=desc").json()]
+    assert lang_desc == ["misc_01", "misc_02", "cn_01", "cn_02", "eng_01", "eng_02"]
+
+    # Сортировка по name без учёта регистра; sort_by без sort_dir -> asc.
+    name_asc = [p["project_name"] for p in client.get("/projects?sort_by=name").json()]
+    assert name_asc == ["eng_01", "misc_02", "cn_02", "eng_02", "misc_01", "cn_01"]
+
+    name_desc = [p["project_name"] for p in client.get("/projects?sort_by=name&sort_dir=desc").json()]
+    assert name_desc == ["cn_01", "misc_01", "eng_02", "cn_02", "misc_02", "eng_01"]
+
+    # Сортировка по description с tie-breaker project_name ASC при совпадении casefold.
+    write_project(tmp_path / "z_tie", dict(BASE_CARD, name="Tie", description="same"))
+    write_project(tmp_path / "a_tie", dict(BASE_CARD, name="Tie", description="SAME"))
+    desc_sorted = [
+        p["project_name"] for p in client.get("/projects?description=^same$&sort_by=description&sort_dir=desc").json()
+    ]
+    assert desc_sorted == ["a_tie", "z_tie"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "language=RU",
+        "language=en",
+        "name=[abc",
+        "description=(unclosed",
+        f"name={'a' * 201}",
+        f"description={'b' * 201}",
+        "sort_by=created_at",
+        "sort_dir=up",
+        "sort_dir=desc",
+    ],
+)
+def test_invalid_query_params_return_400_without_reading(client: TestClient, query: str) -> None:
+    with patch.object(FileProjectsReader, "names", side_effect=AssertionError("не должен вызываться")):
+        response = client.get(f"/projects?{query}")
+    assert response.status_code == 400
+    body = response.json()
+    assert set(body) == {"detail"}
+    assert isinstance(body["detail"], str) and body["detail"]

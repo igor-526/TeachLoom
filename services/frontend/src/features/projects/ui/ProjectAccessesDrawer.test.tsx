@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/AppProviders";
+import { formatDateTime } from "@/lib/date";
 import type { ProjectAccessDto } from "@/types/api/projectAccess";
 import * as service from "../services/projectAccess";
 import { ProjectAccessesDrawer } from "./ProjectAccessesDrawer";
@@ -66,6 +67,8 @@ describe("ProjectAccessesDrawer", () => {
     expect(within(dialog).getByText("Группа 1")).toBeInTheDocument();
     expect(within(dialog).getByText("—")).toBeInTheDocument();
     expect(within(dialog).getByText("Бессрочно")).toBeInTheDocument();
+    expect(within(dialog).getByText(formatDateTime(ACCESSES[0]!.created_at))).toBeInTheDocument();
+    expect(within(dialog).getByText(formatDateTime(ACCESSES[0]!.expires_at!))).toBeInTheDocument();
 
     const copyButtons = within(dialog).getAllByRole("button", {
       name: "Скопировать ссылку",

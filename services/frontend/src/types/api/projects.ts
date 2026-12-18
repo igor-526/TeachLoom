@@ -1,3 +1,17 @@
+export type ProjectLanguage = "" | "EN" | "CN";
+
+export type ProjectSortBy = "language" | "name" | "description";
+
+export type SortDir = "asc" | "desc";
+
+export type ProjectsQueryDto = {
+  languages?: ProjectLanguage[];
+  name?: string;
+  description?: string;
+  sortBy?: ProjectSortBy | null;
+  sortDir?: SortDir | null;
+};
+
 export type ProjectChangeDto = {
   dt: string;
   description: string;
@@ -7,6 +21,7 @@ export type ProjectChangeDto = {
 export type ProjectCardDto = {
   project_name: string;
   presentation_url: string;
+  language: ProjectLanguage;
   name: string;
   description: string;
   created_at: string;

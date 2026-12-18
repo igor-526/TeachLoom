@@ -20,6 +20,7 @@ export type NumericBadgeProps = {
 export type SortIndicatorProps = {
   state: SortState;
   onCycle?: () => void;
+  ariaLabel?: string;
 };
 
 export type TableViewLayoutProps = {

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/AppProviders";
+import { formatDateTime } from "@/lib/date";
 import { server } from "@/test/msw";
 import { ProjectsScreen } from "./ProjectsScreen";
 
@@ -12,6 +13,7 @@ const PROJECTS = [
   {
     project_name: "alpha",
     presentation_url: "http://127.0.0.1:8480/alpha/",
+    language: "EN" as const,
     name: "Проект Альфа",
     description: "Описание Альфы",
     created_at: "2026-12-01T10:00:00Z",
@@ -20,6 +22,7 @@ const PROJECTS = [
   {
     project_name: "beta",
     presentation_url: "http://127.0.0.1:8480/beta/",
+    language: "" as const,
     name: "Проект Бета",
     description: "",
     created_at: "2026-12-03T10:00:00Z",
@@ -29,7 +32,7 @@ const PROJECTS = [
 
 const ALPHA_DETAIL = {
   ...PROJECTS[0],
-  language: "ru",
+  custom_note: "доп",
   meta: { slides: 12 },
   changes: [
     {
@@ -75,7 +78,7 @@ describe("ProjectsScreen", () => {
     delete process.env.NEXT_PUBLIC_API_BASE_URL;
   });
 
-  it("рендерит 3 колонки, пустое описание как «—» и не содержит сортировок/фильтров/пагинации", async () => {
+  it("рендерит 4 колонки, пустое описание как «—», кнопку «Сбросить» disabled и без пагинации", async () => {
     const { container } = renderScreen();
 
     expect(
@@ -84,10 +87,17 @@ describe("ProjectsScreen", () => {
 
     const headers = screen.getAllByRole("columnheader");
     expect(headers.map((h) => h.textContent?.trim())).toEqual([
+      "Язык",
       "Наименование",
       "Описание",
       "Действия",
     ]);
+
+    const actionsSlot = screen.getByTestId("projects-toolbar-actions");
+    expect(actionsSlot).not.toHaveAttribute("aria-hidden");
+    expect(
+      within(actionsSlot).getByRole("button", { name: /Сбросить/ }),
+    ).toBeDisabled();
 
     expect(screen.getByText("Описание Альфы")).toBeInTheDocument();
     const betaRow = screen.getByRole("link", { name: "Проект Бета" }).closest("tr");
@@ -227,11 +237,20 @@ describe("ProjectsScreen", () => {
     expect(getComputedStyle(wrapper).width).toBe("50%");
 
     expect(await within(dialog).findByText("alpha")).toBeInTheDocument();
-    expect(within(dialog).getAllByText("2026-12-01T10:00:00Z").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getAllByText("2026-12-02T10:00:00Z").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Язык")).toBeInTheDocument();
+    expect(within(dialog).getByText("Английский")).toBeInTheDocument();
+    expect(
+      within(dialog).getAllByText(formatDateTime("2026-12-01T10:00:00Z"))
+        .length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      within(dialog).getAllByText(formatDateTime("2026-12-02T10:00:00Z"))
+        .length,
+    ).toBeGreaterThanOrEqual(1);
     expect(within(dialog).getByText("Дополнительные поля")).toBeInTheDocument();
-    expect(within(dialog).getByText("language")).toBeInTheDocument();
-    expect(within(dialog).getByText("ru")).toBeInTheDocument();
+    expect(within(dialog).queryByText("language")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("custom_note")).toBeInTheDocument();
+    expect(within(dialog).getByText("доп")).toBeInTheDocument();
     expect(within(dialog).getByText(/"slides": 12/)).toBeInTheDocument();
 
     const firstChange = within(dialog).getByTestId("project-change-0");
@@ -319,5 +338,152 @@ describe("ProjectsScreen", () => {
     );
 
     expect(await within(dialog).findByText("alpha")).toBeInTheDocument();
+  });
+  it("поддерживает мультифильтр языка, одиночную сортировку, debounce текстовых фильтров и мгновенный сброс", async () => {
+    const user = userEvent.setup();
+    const seenUrls: string[] = [];
+    server.use(
+      http.get(`${BASE}/projects`, ({ request }) => {
+        seenUrls.push(new URL(request.url).search);
+        return HttpResponse.json(PROJECTS);
+      }),
+    );
+
+    renderScreen();
+    await screen.findByRole("link", { name: "Проект Альфа" });
+    expect(seenUrls).toEqual([""]);
+
+    // Мультифильтр языка: «Не определено» и «Английский».
+    await user.click(screen.getByRole("button", { name: "Фильтр по языку" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Не определено" }));
+    await user.click(screen.getByRole("checkbox", { name: "Английский" }));
+
+    await waitFor(() => {
+      expect(seenUrls[seenUrls.length - 1]).toBe("?language=&language=EN");
+    });
+
+    // Одиночная сортировка по наименованию ASC, затем переключение на описание ASC.
+    await user.click(
+      screen.getByRole("button", { name: "Сортировать по наименованию" }),
+    );
+    await waitFor(() => {
+      expect(seenUrls[seenUrls.length - 1]).toBe(
+        "?language=&language=EN&sort_by=name&sort_dir=asc",
+      );
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Сортировать по описанию" }),
+    );
+    await waitFor(() => {
+      expect(seenUrls[seenUrls.length - 1]).toBe(
+        "?language=&language=EN&sort_by=description&sort_dir=asc",
+      );
+    });
+    expect(
+      screen.getByRole("button", { name: "Сортировать по наименованию" }),
+    ).toHaveAttribute("data-state", "none");
+
+    // Текстовый фильтр с debounce 300 мс.
+    await user.click(
+      screen.getByRole("button", { name: "Фильтр по наименованию" }),
+    );
+    const nameInput = await screen.findByLabelText("Поиск по наименованию");
+    const countBeforeTyping = seenUrls.length;
+    await user.type(nameInput, "альф");
+    expect(seenUrls.length).toBe(countBeforeTyping);
+
+    await waitFor(
+      () => {
+        expect(seenUrls[seenUrls.length - 1]).toContain("name=");
+        expect(seenUrls[seenUrls.length - 1]).toContain(
+          encodeURIComponent("альф"),
+        );
+      },
+      { timeout: 1500 },
+    );
+
+    // Кнопка «Сбросить» очищает всё мгновенно без ожидания debounce.
+    const resetBtn = screen.getByRole("button", { name: /Сбросить/ });
+    expect(resetBtn).toBeEnabled();
+    await user.click(resetBtn);
+    await waitFor(() => {
+      expect(seenUrls[seenUrls.length - 1]).toBe("");
+      expect(resetBtn).toBeDisabled();
+    });
+  });
+
+  it("обрезает наименование до 50 и описание до 90, показывает tooltip только при обрезке и для пустого языка", async () => {
+    const user = userEvent.setup();
+    const longName = "Н".repeat(55);
+    const longDesc = "О".repeat(95);
+    server.use(
+      http.get(`${BASE}/projects`, () =>
+        HttpResponse.json([
+          {
+            ...PROJECTS[0],
+            project_name: "long_proj",
+            language: "",
+            name: longName,
+            description: longDesc,
+          },
+          PROJECTS[0],
+        ]),
+      ),
+    );
+
+    renderScreen();
+    const truncatedLink = await screen.findByRole("link", {
+      name: `${"Н".repeat(47)}...`,
+    });
+    expect(truncatedLink.textContent?.length).toBe(50);
+
+    await user.hover(truncatedLink);
+    expect(
+      await screen.findByRole("tooltip", {}, { timeout: 3000 }),
+    ).toHaveTextContent(longName);
+    await user.unhover(truncatedLink);
+
+    const truncatedDesc = screen.getByText(`${"О".repeat(87)}...`);
+    expect(truncatedDesc.textContent?.length).toBe(90);
+    await user.hover(truncatedDesc);
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole("tooltip").some((t) => t.textContent === longDesc),
+      ).toBe(true);
+    });
+    await user.unhover(truncatedDesc);
+
+    // Пустой язык имеет ненулевой контейнер и tooltip «Не определено».
+    const emptyLang = screen.getByTestId("project-language-long_proj");
+    expect(emptyLang.textContent).toBe("");
+    await user.hover(emptyLang);
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByRole("tooltip")
+          .some((t) => t.textContent?.includes("Не определено")),
+      ).toBe(true);
+    });
+  });
+
+  it("сохраняет таблицу с шапкой и фильтрами смонтированной при HTTP 400", async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () =>
+        HttpResponse.json(
+          { detail: "Некорректное регулярное выражение" },
+          { status: 400 },
+        ),
+      ),
+    );
+
+    renderScreen();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Некорректное регулярное выражение",
+    );
+    expect(screen.getAllByRole("columnheader")).toHaveLength(4);
+    expect(
+      screen.getByRole("button", { name: "Фильтр по наименованию" }),
+    ).toBeInTheDocument();
   });
 });

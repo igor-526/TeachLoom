@@ -144,16 +144,29 @@ Backend читает метаданные проектов PresentationMaster н
 
 ### Эндпоинты
 
-- `GET /projects` → `200`, массив карточек `ProjectCard` по возрастанию полного
-  имени папки (строковая сортировка с учётом регистра). Каждая карточка содержит
-  канонический `project_name` (имя папки), обязательные строки `name`,
-  `description`, `created_at`, `updated_at` и прочие дополнительные поля без
+- `GET /projects` → `200`, массив карточек `ProjectCard` по умолчанию по возрастанию
+  полного имени папки (`project_name ASC`, строковая сортировка с учётом регистра).
+  Каждая карточка содержит канонический `project_name` (имя папки),
+  `presentation_url`, вычисляемый код языка `language` (`^eng_` → `"EN"`,
+  `^cn_` → `"CN"` регистронезависимо, иначе `""`; перезаписывает поле из
+  `meta.json`), обязательные строки `name`, `description`, даты `created_at` и
+  `updated_at` в UTC (ISO 8601 с суффиксом `Z`) и прочие дополнительные поля без
   верхнеуровневых `sources` и `changes`.
+  Поддерживаются query-параметры фильтрации и одиночной сортировки (разные фильтры
+  объединяются по логике «И», tie-breaker сортировки — всегда `project_name ASC`):
+  - `language` (повторяемый, логика «ИЛИ»): `""`, `"EN"`, `"CN"` (например `?language=&language=EN`).
+  - `name`, `description`: регистронезависимые регулярные выражения длиной не более `200` символов (пустые и пробельные значения игнорируются).
+  - `sort_by`: `language` (по русскому названию: «Английский», «Китайский», «Не определено»), `name` или `description` (через `casefold()`).
+  - `sort_dir`: `asc` или `desc` (по умолчанию `asc` при указанном `sort_by`; `sort_dir` без `sort_by` → `400`).
 - `GET /projects/{project_name}` → `200`, подробная карточка `ProjectDetail`
   одного проекта: все поля `ProjectCard` и обязательный массив `changes` объектов
-  `ProjectChange` (обязательные строки `dt`, `description` и дополнительные поля)
-  в исходном порядке (`[]`, если поле отсутствует в `meta.json`), без
-  верхнеуровневого `sources`.
+  `ProjectChange` (обязательная дата `dt` в UTC с `Z`, строка `description` и
+  дополнительные поля) в исходном порядке (`[]`, если поле отсутствует в
+  `meta.json`), без верхнеуровневого `sources`.
+- **Формат дат в `meta.json`:** поля `created_at`, `updated_at` и `changes[].dt`
+  обязаны быть строками ISO 8601 с явным часовым поясом (`Z` или `±HH:MM`).
+  Наивные даты, даты без времени, числовые строки (`"01.01"`, `"1700000000"`) и
+  нестроковые значения отклоняются как повреждённые метаданные.
 - Верхнеуровневое `sources` не валидируется и удаляется из ответа (массив, `null`,
   произвольное значение или отсутствие не мешают чтению). Верхнеуровневое `changes`
   валидируется как `list[ProjectChange]` в обоих маршрутах. Вложенные поля
@@ -164,20 +177,23 @@ Backend читает метаданные проектов PresentationMaster н
 Примеры запросов (спецсимволы в имени папки кодируйте через URL-encoding):
 
 ```sh
-curl -sS "http://127.0.0.1:8400/projects"
+curl -sS "http://127.0.0.1:8400/projects?language=&language=EN&sort_by=language&sort_dir=asc"
 curl -sS "http://127.0.0.1:8400/projects/cn_2026-12-16_new_year_kitchen"
 ```
 
 ### Ошибки и изоляция
 
 - `400` — недопустимое имя проекта (`.`, `..`, пустое имя, `/`, `\`, нулевой байт),
-  без обращения к файловой системе.
+  а также некорректные query-параметры `GET /projects` (недопустимое значение
+  `language`/`sort_by`/`sort_dir`, невалидное регулярное выражение, длина
+  регулярки `> 200`, `sort_dir` без `sort_by`) — без обращения к файловой системе.
 - `404` — каталог проекта или `meta.json` отсутствует, является символьной ссылкой
   либо объектом другого типа (не каталог / не обычный файл), а также лишние
   сегменты пути (включая удалённый маршрут истории).
 - `500` — повреждённый или нечитаемый `meta.json` (ошибка чтения, невалидный UTF-8,
-  невалидный JSON, включая `NaN`/`Infinity`, нарушение структуры или неверный тип
-  присутствующего `changes`) на `GET /projects/{project_name}`; отсутствие,
+  невалидный JSON, включая `NaN`/`Infinity`, нарушение структуры, неверный тип
+  присутствующего `changes` или невалидная/наивная дата в `created_at`,
+  `updated_at`, `changes[].dt`) на `GET /projects/{project_name}`; отсутствие,
   не-каталог или недоступность корня `PROJECTS_PATH` на обоих маршрутах.
 - В `GET /projects` сторонние файлы (например `index.html`), каталоги без
   метаданных, символьные ссылки и отдельные повреждённые проекты пропускаются,
@@ -198,7 +214,7 @@ curl -sS "http://127.0.0.1:8400/projects/cn_2026-12-16_new_year_kitchen"
 ### Маршруты API
 
 - `GET /projects` и `GET /projects/{project_name}` дополнительно возвращают каноническое поле `presentation_url` (`<PRESENTATIONS_BASE_URL>/<encoded_project_name>/`), перезаписывающее одноимённое поле из `meta.json`.
-- `GET /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — список только активных доступов (`expires_at IS NULL OR expires_at > now()`), новых сверху. Каждый элемент содержит готовое поле `url` без сырого `token`.
+- `GET /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — список только активных доступов (`expires_at IS NULL OR expires_at > now()`), новых сверху. Каждый элемент содержит готовое поле `url` без сырого `token`, а даты `created_at` и `expires_at` нормализуются в UTC с суффиксом `Z`.
 - `POST /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — создание доступа (`{"name": str | null, "duration_hours": int | null}`, `duration_hours` в диапазоне `1..87600`, `null` = бессрочно).
 - `DELETE /project-accesses/{access_id}` (защищённый, `Cache-Control: no-store`) — отзыв (удаление) доступа по UUID.
 - `POST /projects/{project_name}/teacher-entry` (защищённый, `Cache-Control: no-store`) — выдача одноразового URL `<PRESENTATIONS_BASE_URL>/_auth/teacher?ticket=<raw>` (при отключённой защите — чистый `presentation_url` без записи в БД).

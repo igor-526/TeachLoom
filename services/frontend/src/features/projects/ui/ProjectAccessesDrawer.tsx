@@ -11,6 +11,7 @@ import {
   type TableColumnsType,
 } from "antd";
 import { useCallback, useMemo } from "react";
+import { formatDateTime } from "@/lib/date";
 import type { ProjectAccessDto } from "@/types/api/projectAccess";
 import { IconButton } from "@/ui";
 import { copyTextToClipboard } from "../services/projectAccess";
@@ -25,22 +26,6 @@ type ProjectAccessesDrawerProps = {
   onReload: () => void;
   onDelete: (accessId: string) => Promise<void>;
 };
-
-const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return DATE_TIME_FORMATTER.format(parsed);
-}
 
 export function ProjectAccessesDrawer({
   open,

@@ -13,7 +13,9 @@ import {
   type DescriptionsProps,
 } from "antd";
 import type { ReactNode } from "react";
+import { formatDateTime } from "@/lib/date";
 import type { ProjectChangeDto, ProjectDetailDto } from "@/types/api/projects";
+import { PROJECT_LANGUAGE_LABELS } from "../services/projects";
 
 type ProjectDetailDrawerProps = {
   open: boolean;
@@ -28,6 +30,7 @@ type ProjectDetailDrawerProps = {
 const KNOWN_PROJECT_KEYS = new Set([
   "project_name",
   "presentation_url",
+  "language",
   "name",
   "description",
   "created_at",
@@ -87,7 +90,7 @@ function ChangeItemCard({
   return (
     <Card
       size="small"
-      title={change.dt}
+      title={formatDateTime(change.dt)}
       data-testid={`project-change-${index}`}
     >
       <Flex vertical gap={8}>
@@ -124,6 +127,11 @@ export function ProjectDetailDrawer({
           children: project.project_name,
         },
         {
+          key: "language",
+          label: "Язык",
+          children: PROJECT_LANGUAGE_LABELS[project.language],
+        },
+        {
           key: "name",
           label: "Наименование",
           children: project.name,
@@ -136,12 +144,12 @@ export function ProjectDetailDrawer({
         {
           key: "created_at",
           label: "Создан",
-          children: project.created_at,
+          children: formatDateTime(project.created_at),
         },
         {
           key: "updated_at",
           label: "Обновлён",
-          children: project.updated_at,
+          children: formatDateTime(project.updated_at),
         },
       ]
     : [];
