@@ -82,4 +82,68 @@
 - Риски: `TEACHER_PASSWORD_HASH` пока пуст (авторизация преподавателя выключена до установки хеша); swap не создавался (рекомендуется 2 GiB при добавлении 2-го инстанса).
 - Далее: коммит и первый тест деплоя на ветке `release` (пункт 4.4 `tasks.md`).
 
+### Проход 2 — 2026-12-18 (первый тест CI/CD на ветке `release` и smoke)
+- Коммит `ed32262` (`Add release CI/CD deploy workflow and auto API URL (007-deploy)`) отправлен в `origin/main` и новую ветку `origin/release`.
+- При одновременном создании ветки `release` и workflow автоматический `push`-run не стартовал в течение ожидания; запуск выполнен через `gh workflow run deploy-release.yml -R igor-526/TeachLoom --ref release` (run `50330819972`).
+- Попытка 1 run `50330819972`:
+  - `Backend checks` (22s), `Frontend checks` (48s), `Build backend image` (42s), `Build frontend image` (2m33s) — все **успешны** (exit 0).
+  - `Deploy to server` (job `155260108017`, 23s) — **ошибка** (exit 1): SSH и `docker pull` обоих образов из GHCR (публичные, без PAT) прошли, миграция упала с `pydantic_settings.exceptions.SettingsError: error parsing value for field "cors_origins" from source "EnvSettingsSource"` (в `pydantic-settings` `list[str]` декодируется как JSON до `field_validator`). Работающий контейнер backend не затрагивался.
+- Исправление (в рамках серверного `.env`, без изменения кода `services/backend/src/settings.py`):
+  - В `/home/loomupdate/scripts/env/eashesterikova.backend.env` `CORS_ORIGINS` переведён в JSON-массив `["https://teachloom.devil-on-the-wheel.ru"]`.
+  - Уточнены `docs/instructions/deploy.md` и `.infra/docs/deploy.md`.
+- Попытка 2 (`gh run rerun 50330819972 -R igor-526/TeachLoom --failed`, exit 0):
+  - `Deploy to server` (job `155261141168`, 18s) — **успех** (все 5 jobs run `50330819972` зелёные; все 5 секретов `SSH_*` замаскированы `***` в логе).
+  - В логе деплоя применены миграции `-> 20261217_0001` и `20261217_0001 -> 20261218_0002`, пройдены healthcheck `eashesterikova-teachloom-backend` (HTTP 200) и `eashesterikova-teachloom-frontend` (HTTP 200), выполнен `docker image prune -f`.
+- Smoke-проверки (2026-12-18):
+  - На `tloom_teachloom` (`docker ps -a`, `ss -tulpn`, `free -h`, exit 0): запущены 3 контейнера (`eashesterikova-teachloom-frontend`, `eashesterikova-teachloom-backend` на `:sha-ed32262`, `eashesterikova-teachloom-db` `postgres:17`) в сети `eashesterikova_teachloom_network`; порты `3100`, `5100`, `8100` слушают строго `127.0.0.1`; память `655Mi` used / `1.3Gi` available (swap `0B`).
+  - `GET https://teachloom.devil-on-the-wheel.ru/` — HTTP `200`, `<title>TeachLoom</title>` присутствует (18097 байт).
+  - `GET https://api.teachloom.devil-on-the-wheel.ru/health` — HTTP `200`, `{"status":"ok"}`.
+  - `GET https://api.teachloom.devil-on-the-wheel.ru/auth/status` (с `Origin: https://teachloom.devil-on-the-wheel.ru`) — HTTP `200`, `{"enabled":false,"authenticated":true}`, `Access-Control-Allow-Origin: https://teachloom.devil-on-the-wheel.ru`, `Access-Control-Allow-Credentials: true`.
+  - `GET https://api.teachloom.devil-on-the-wheel.ru/projects` — HTTP `200`, 5 проектов, `presentation_url` указывает на `https://tloom-pres.devil-on-the-wheel.ru/cn_2026-12-16_new_year_kitchen/`.
+  - `GET https://tloom-pres.devil-on-the-wheel.ru/` — HTTP `404`.
+  - `GET https://tloom-pres.devil-on-the-wheel.ru/cn_2026-12-16_new_year_kitchen/` — HTTP `200`, `Cache-Control: private, no-store` (защита отключена, пока пуст `TEACHER_PASSWORD_HASH`).
+  - `GET https://tloom-pres.devil-on-the-wheel.ru/cn_2026-12-16_new_year_kitchen/meta.json` — HTTP `404`.
+  - `GET https://tloom-pres.devil-on-the-wheel.ru/_auth/teacher?ticket=invalid` — HTTP `401`, отдаётся автономная страница «Нет доступа к презентации».
+  - TLS SAN (проверено со стандартной валидацией цепочки):
+    - `teachloom.devil-on-the-wheel.ru` и `api.teachloom.devil-on-the-wheel.ru`: `['api.teachloom.devil-on-the-wheel.ru', 'teachloom.devil-on-the-wheel.ru']` (до 2027-03-18).
+    - `tloom-pres.devil-on-the-wheel.ru`: `['tloom-pres.devil-on-the-wheel.ru']` (до 2027-03-18; преподавательские домены в SAN отсутствуют).
+  - Прямой HTTP-запрос по IP сервера — соединение сброшено без ответа (`RemoteDisconnected`, `return 444`).
+  - Внешний TCP-зонд портов `5100`, `8100`, `3100` с локальной машины проходит через прозрачный прокси (`connect_ex=0` + `TimeoutError` на `recv`, идентично контрольному закрытому порту `59999`); изоляция подтверждена со стороны сервера (`ss -tulpn` → `127.0.0.1`, `ufw` → `default deny incoming`, открыты только SSH-порт, `80/tcp`, `443/tcp`).
+- Отмечен пункт `4.4` в `openspec/changes/007-deploy/tasks.md`.
+
 ## Quality_gate
+### Проход 1 — 2026-12-18 (выполнено в основной сессии; НЕ независимый gate из-за недоступности субагентов)
+- Ограничение: нативный инструмент делегирования субагентов (`Task`) недоступен в клиенте, поэтому данная проверка выполнена тем же исполнителем и **не** выдаётся за независимый `quality_gate`.
+- Проверены:
+  - Сохранность `Makefile`, `services/backend/Makefile`, `.gitignore`, `AGENTS.md` (все `sha256sum` совпадают с baseline).
+  - Валидация OpenSpec: `openspec validate 007-deploy --strict` — exit 0.
+  - Отсутствие утечек IP, нестандартного SSH-порта, email, приватных ключей и секретов в коммитируемых файлах и логе `deploy`.
+  - Frontend: `lint`, `typecheck`, `test` (20 файлов, 101 тест), `build`, пересборка локального контейнера `make fe-build && make fe` — exit 0.
+  - Backend: `lint`, `test` (169 тестов, coverage 99.63%), `ruff check`, `ruff format --check`, `basedpyright` — exit 0.
+  - CI/CD run `50330819972` (все 5 jobs зелёные после правки `CORS_ORIGINS` в серверном `.env`) и smoke на всех трёх доменах.
+  - Замечания вне scope (рекомендации на будущее):
+    1. В `services/backend/src/settings.py` поле `cors_origins: list[str]` без `NoDecode` не принимает comma-separated строку из env-переменной (как в `services/backend/.env.example`), хотя unit-тест передаёт её как Python kwarg. Для деплоя обойдено JSON-массивом; при желании стоит поправить отдельной задачей.
+    2. Автоматический триггер `push` в `release` стоит дополнительно подтвердить при следующем обычном `push` в уже существующую ветку `release` (текущий запуск выполнен через `workflow_dispatch`).
+    3. GitHub Actions выводит deprecation-предупреждение о Node.js 20 для `actions/checkout@v4`, `actions/setup-node@v4`, `astral-sh/setup-uv@v5`, `docker/setup-buildx-action@v3`, `docker/login-action@v3`, `docker/build-push-action@v6` (сейчас принудительно работают на Node.js 24, сборка не ломается).
+- Архивирование change `007-deploy`, sync main specs, bump версии, тег и финальный коммит обновлений `tasks.md`/`brief`/`docs/instructions/deploy.md` **не выполнялись** (ожидают явной команды пользователя).
+
+## Completion — 2026-12-18
+- Выполняется по явной команде пользователя («Синхронизируй и архивируй спеки. Коммить, не пуш») на ветке `main` поверх коммита реализации `ed32262` (с учётом того, что `Quality_gate` в проходе 1 выполнен в основной сессии без независимого субагента; замечания вне scope не блокируют).
+- **Синхронизация main specs:**
+  - Создан `openspec/specs/deploy-cicd/spec.md` (4 требования из `ADDED Requirements`; секция `## Purpose` заполнена по `proposal.md`, т. к. в дельте её не было).
+  - Обновлён `openspec/specs/frontend-shell/spec.md` (требование `Конфигурация базового URL backend API` дополнено режимом `auto` и 3 новыми сценариями; остальные требования и сценарии сохранены без изменений).
+  - Проверено отсутствие delta-заголовков (`ADDED`/`MODIFIED`/`REMOVED`/`RENAMED`) в обеих спецификациях.
+- **Валидация:**
+  - `openspec status --change "007-deploy" --json` — exit `0` (`schemaName: "spec-driven"`, `isComplete: true`, `4/4` артефактов, `15/15` задач).
+  - `openspec instructions specs --change "007-deploy" --json` и `openspec instructions archive --change "007-deploy" --json` — exit `0` (дополнительных `rules` и lifecycle-действий нет).
+  - `openspec validate --specs` — exit `0` (`16 passed, 0 failed`).
+  - `openspec validate --specs --strict` — exit `0` (`16 passed, 0 failed`).
+- **Архивирование:**
+  - `openspec/changes/007-deploy` перемещён в `openspec/changes/archive/2026-12-18-007-deploy` (включая `.openspec.yaml` и обновлённый `tasks.md` с `15/15`).
+  - Активных OpenSpec changes не осталось (`openspec list --json` пуст).
+- **Версионирование и выпуск:**
+  - Выпуск версии не запрашивался: изменения оставлены в секции `## Не выпущено` файла `docs/CHANGELOG.md`, bump версии, тег и release commit не выполнялись.
+- **Коммит и неразрешённые действия:**
+  - Локальный коммит завершения на ветке `main` включает синхронизированные main specs, архив `2026-12-18-007-deploy`, `docs/instructions/deploy.md` и `docs/briefs/007_deploy.md` (hash зафиксирован в коммите/отчёте завершения).
+  - Посторонний untracked файл `docs/tasks/008_table_improve.md` не изменялся и не включался в коммит.
+  - `git push`, bump версии, создание тега и перенос в `release` не выполнялись.

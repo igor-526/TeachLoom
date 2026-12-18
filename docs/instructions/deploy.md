@@ -44,7 +44,7 @@
 - `instances.manifest` (`0640`) — список префиксов инстансов для `--all` (один префикс на строку, пустые строки и `#`-комментарии игнорируются).
 - `env/` (`0700`):
   - `<prefix>.deploy.env` (`0600`) — параметры инстанса (`PREFIX`, `DOCKER_NETWORK`, `BACKEND_IMAGE`, `FRONTEND_IMAGE`, `BACKEND_PORT`, `FRONTEND_PORT`, `PROJECTS_PATH`, `BACKEND_ENV_FILE`, `FRONTEND_ENV_FILE`).
-  - `<prefix>.backend.env` (`0600`) — переменные окружения backend. **Важно:** `docker run --env-file` не снимает кавычки и не интерполирует `$`, поэтому значения (включая `TEACHER_PASSWORD_HASH`) записываются **без кавычек**.
+  - `<prefix>.backend.env` (`0600`) — переменные окружения backend. **Важно:** `docker run --env-file` не снимает кавычки и не интерполирует `$`, поэтому значения (включая `TEACHER_PASSWORD_HASH`) записываются **без кавычек**. Переменную `CORS_ORIGINS` (тип `list[str]`) задавайте как JSON-массив, например `CORS_ORIGINS=["https://example.com"]`, поскольку `pydantic-settings` декодирует `list[str]` из окружения как JSON до `field_validator`.
   - `<prefix>.frontend.env` (`0600`) — `PORT=3400`, `HOSTNAME=0.0.0.0`.
 
 ## Системный Nginx, HTTPS и безопасность

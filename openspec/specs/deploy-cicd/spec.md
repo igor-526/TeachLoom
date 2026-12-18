@@ -1,0 +1,55 @@
+# deploy-cicd Specification
+
+## Purpose
+
+Определяет контракт CI/CD и серверного развёртывания TeachLoom: автоматическую проверку, сборку и публикацию образов в GHCR, безопасный деплой по SSH через встроенный `openssh-client`, мультиинстансное обновление без Docker Compose по манифесту, системный `nginx` с раздельными TLS-сертификатами и изоляцию локальных портов через `ufw`.
+
+## Requirements
+
+### Requirement: Единый CI/CD workflow релиза TeachLoom
+Репозиторий SHALL содержать `.github/workflows/deploy-release.yml`, запускаемый по `push` в ветку `release` и через `workflow_dispatch`. Workflow MUST использовать `concurrency` с `cancel-in-progress: false`, `permissions: {}` по умолчанию (с `contents: read` и `packages: write` только у задач сборки) и строгий DAG из 5 jobs: параллельные проверки, затем параллельные сборки в GHCR, затем деплой.
+
+#### Scenario: Падение проверки одного из модулей блокирует сборку
+- **WHEN** в `deploy-release.yml` завершается с ошибкой `backend-check` или `frontend-check`
+- **THEN** задачи `backend-build`, `frontend-build` и `deploy` не выполняются
+
+#### Scenario: Падение сборки одного из образов блокирует деплой
+- **WHEN** в `deploy-release.yml` завершается с ошибкой `backend-build` или `frontend-build`
+- **THEN** задача `deploy` по SSH не выполняется
+
+#### Scenario: Сборка и публикация образов в GHCR
+- **WHEN** обе проверки успешны
+- **THEN** публикуются образы `ghcr.io/igor-526/teachloom-backend` и `ghcr.io/igor-526/teachloom-frontend` с тегами `sha-<short>` и `release`, причём образ frontend собирается с `--build-arg NEXT_PUBLIC_API_BASE_URL=auto`
+
+### Requirement: Безопасное SSH-подключение при деплое
+Задача `deploy` MUST использовать встроенный `openssh-client` (без сторонних marketplace actions), загружать параметры подключения (`SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`) из GitHub Repository Secrets и хранить временные ключ и `known_hosts` в `$RUNNER_TEMP` с правами `0600` и удалением в `trap ... EXIT`, применяя `StrictHostKeyChecking=yes`, `IdentitiesOnly=yes` и `BatchMode=yes`.
+
+#### Scenario: Отсутствие обязательного секрета
+- **WHEN** один из обязательных секретов `SSH_*` не задан
+- **THEN** задача `deploy` завершается с ненулевым кодом ошибки до вызова `ssh`
+
+#### Scenario: Отсутствие утечек в публичном репозитории
+- **WHEN** проверяются `.github/workflows/deploy-release.yml` и коммитируемая документация
+- **THEN** в них отсутствуют реальный IP-адрес сервера, нестандартный SSH-порт, email, пароли, приватные ключи и значения секретов
+
+### Requirement: Мультиинстансный деплой без Docker Compose на сервере
+В `/home/loomupdate/scripts/` SHALL располагаться `deploy.sh`, манифест инстансов `instances.manifest` и каталог `env/` (`<prefix>.deploy.env`, `<prefix>.backend.env`, `<prefix>.frontend.env` без кавычек для `docker run --env-file`). Скрипт MUST работать с Docker напрямую под `flock`, выполнять `docker pull` до остановки контейнеров, запускать миграции, проверять доступность сервисов и откатываться на прежний образ при сбое.
+
+#### Scenario: Массовое обновление всех инстансов из манифеста
+- **WHEN** вызывается `deploy.sh --all --tag <tag>`
+- **THEN** обновляются все инстансы, перечисленные в `instances.manifest` (игнорируя пустые строки и строки, начинающиеся с `#`)
+
+#### Scenario: Ошибка миграции не останавливает работающий сервис
+- **WHEN** контейнер `<prefix>-teachloom-migration` завершается с ненулевым кодом ошибки
+- **THEN** скрипт завершает обновление инстанса с ошибкой, оставляя запущенный `<prefix>-teachloom-backend` без изменений
+
+#### Scenario: Изоляция портов и схема инстансов
+- **WHEN** развёрнут инстанс `eashesterikova`
+- **THEN** его порты опубликованы строго на `127.0.0.1` (`5100` DB, `8100` backend, `3100` frontend), а на сервере включён `ufw` с политикой `default deny incoming` и открытыми только SSH-портом, `80/tcp` и `443/tcp`
+
+### Requirement: Системный Nginx и раздельные TLS-сертификаты
+На сервере reverse proxy SHALL настраиваться в системном `nginx` (без Docker-контейнера `presentations-nginx`) в виде одного файла конфигурации на инстанс с отдельными `server`-блоками для frontend, `api`-поддомена и домена презентаций (с `auth_request` и автономной страницей `401.html`). Для домена презентаций MUST выпускаться отдельный TLS-сертификат Let's Encrypt, не содержащий доменов приложения и API в SAN.
+
+#### Scenario: Разделение SAN сертификатов инстанса eashesterikova
+- **WHEN** проверяются сертификаты инстанса `eashesterikova`
+- **THEN** сертификат `eashesterikova-app` покрывает `teachloom.devil-on-the-wheel.ru` и `api.teachloom.devil-on-the-wheel.ru`, а сертификат `eashesterikova-pres` покрывает только `tloom-pres.devil-on-the-wheel.ru`

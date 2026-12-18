@@ -23,4 +23,4 @@
 - [x] 4.1 Создать `docs/instructions/deploy.md`, обновить `docs/instructions/frontend.md`, `README.md` и секцию «Не выпущено» в `docs/CHANGELOG.md` (без IP, нестандартного SSH-порта, email и секретов).
 - [x] 4.2 Обновить локальную документацию `.infra/docs/` (фактические параметры БД/портов/скрипта/nginx/сертификатов/ufw/отпечатка `gha_loomupdate_ed25519`, без приватных ключей и паролей).
 - [x] 4.3 Проверить сохранность `Makefile`, `services/backend/Makefile`, `.gitignore`, `AGENTS.md`, отсутствие утечек секретов в diff и выполнить backend-проверки (`make lint`, `make test`, `basedpyright`) для подтверждения зелёного baseline.
-- [ ] 4.4 Зафиксировать результаты в `docs/briefs/007_deploy.md` и выполнить первый релизный тест на ветке `release` (с проверкой workflow, видимости GHCR, миграции, HTTPS на всех трёх доменах и закрытого порта БД).
+- [x] 4.4 Зафиксировать результаты в `docs/briefs/007_deploy.md` и выполнить первый релизный тест на ветке `release` (с проверкой workflow, видимости GHCR, миграции, HTTPS на всех трёх доменах и закрытого порта БД).
