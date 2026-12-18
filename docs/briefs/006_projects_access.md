@@ -15,7 +15,7 @@
     - `docs/CHANGELOG.md`: `f05cf0fd3c3c9d4fdb30e90c59e91925be43fa6e13349cd1100a8d7aed33b3d5`
     - `services/backend/.env`: `3d4a9ad62df46b2194fca509893a58187d339ae0b682fc61cf323e331e8e34ae`
 - Запреты: не трогать чужой `dirty diff`, `003_*`, `005_*`, оба `Makefile`, `.docker-compose/docker-compose.backend.yml`, продуктовый код и тесты; не запускать общие тесты/форматирование; не делать коммиты/архивацию/релиз.
-- Статус: `ARCHIVED` (синхронизировано в `openspec/specs/`, архивировано в `openspec/changes/archive/2026-12-18-006-projects-access/` и закоммичено по прямой команде пользователя; готово к выпуску `0.1.0`).
+- Статус: `RELEASED` (`0.1.0`, 2026-12-18; change синхронизирован, архивирован в `openspec/changes/archive/2026-12-18-006-projects-access/` и закоммичен в `239ed98`).
 
 ## Правила совместного заполнения
 - Общий файл совпадает именем с задачей.
@@ -73,6 +73,21 @@
   - Выполнен `mv openspec/changes/006-projects-access openspec/changes/archive/2026-12-18-006-projects-access` (`exit 0`, `.openspec.yaml` сохранён).
   - `openspec list --json` (`exit 0`) → `changes: []`; `openspec list --specs` (`exit 0`) → 15 спецификаций.
 - **Защищённые файлы:** контрольные суммы `Makefile`, `services/backend/Makefile` и `services/backend/.env` совпадают с baseline Прохода 4.
+
+### Проход 6 — 2026-12-18 (выпуск `0.1.0`)
+- **Основание:** прямая команда пользователя на выпуск версии `0.1.0` с единой версией для корня, backend и frontend, кратким `docs/CHANGELOG.md` (пилотный выпуск и список возможностей) и чистым рабочим деревом.
+- **Коммиты перед релизом:**
+  - `006-projects-access`: `239ed9808256651a687e91caf04d476a14d41e3a` (`Add project access control system (006-projects-access)`).
+  - `001-init` / `003-infrastructure-and-projects-cicd`: `fbafe5be1ce2be0ae96075bd81d74329333a1528` (`Sync and archive 001-init and 003-infrastructure-and-projects-cicd`).
+- **Сверка версий (`0.1.0`):**
+  - `services/backend/pyproject.toml` → `0.1.0` (уже совпадало).
+  - `services/backend/uv.lock` (`teachloom-backend`) → `0.1.0` (уже совпадало).
+  - `services/backend/src/main.py` → `app.version = "0.1.0"`, `openapi()["info"]["version"] = "0.1.0"` (уже совпадало).
+  - `services/frontend/package.json` → `0.1.0` (уже совпадало).
+  - `services/frontend/package-lock.json` (корень и `packages[""]`) → `0.1.0` (уже совпадало).
+  - Корневой репозиторий не содержит package-файла (`package.json`/`pyproject.toml`/`VERSION`); по `versioning/SKILL.md` фиктивный файл не создавался, версия корня фиксируется через `docs/CHANGELOG.md` и git-тег `0.1.0`. Теги образов `:latest` в `.docker-compose/*.yml` не изменялись.
+- **Changelog:** `docs/CHANGELOG.md` обновлён — сверху оставлена пустая секция `## Не выпущено`, добавлена `## 0.1.0 — 2026-12-18` с кратким описанием пилотного выпуска и возможностей.
+- **Тег и push:** на release commit `Release 0.1.0` ставится тег `0.1.0` (формат `x.x.x` по `versioning/SKILL.md`); `git push` не выполняется (не запрашивался).
 
 ## Planner
 ### Проход 1 — 2026-12-18
