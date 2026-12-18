@@ -27,6 +27,7 @@ type ProjectDetailDrawerProps = {
 
 const KNOWN_PROJECT_KEYS = new Set([
   "project_name",
+  "presentation_url",
   "name",
   "description",
   "created_at",

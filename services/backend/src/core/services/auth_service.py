@@ -6,6 +6,7 @@ from core.schemas.api import AuthStatusResponse
 TEACHER_SUBJECT = "teacher"
 ACCESS_TOKEN_TYPE = "access"
 REFRESH_TOKEN_TYPE = "refresh"
+PRESENTATIONS_TOKEN_TYPE = "presentations_teacher"
 
 AUTH_DISABLED_DETAIL = "Авторизация по паролю отключена"
 INVALID_CREDENTIALS_DETAIL = "Неверный пароль"
@@ -64,3 +65,16 @@ class AuthService:
         security, _ = self._require_enabled()
         self._validate_token(security, refresh_token, REFRESH_TOKEN_TYPE)
         return self._issue_token_pair(security)
+
+    def issue_presentations_token(self) -> str:
+        security, _ = self._require_enabled()
+        return security.create_presentations_token(TEACHER_SUBJECT)
+
+    def verify_presentations_token(self, token: str | None) -> bool:
+        if self._security is None or self._password_hash is None:
+            return True
+        try:
+            self._validate_token(self._security, token, PRESENTATIONS_TOKEN_TYPE)
+        except UnauthorizedError:
+            return False
+        return True

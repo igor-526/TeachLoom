@@ -16,14 +16,14 @@ NO_STORE_HEADER = "no-store"
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
-def _is_secure_cookie() -> bool:
+def is_secure_cookie() -> bool:
     if auth_settings.cookie_secure is not None:
         return auth_settings.cookie_secure
     return not settings.debug
 
 
 def _set_auth_cookies(response: Response, tokens: AuthTokenPair) -> None:
-    secure = _is_secure_cookie()
+    secure = is_secure_cookie()
     response.set_cookie(
         key=ACCESS_TOKEN_COOKIE,
         value=tokens.access_token,
@@ -45,7 +45,7 @@ def _set_auth_cookies(response: Response, tokens: AuthTokenPair) -> None:
 
 
 def _clear_auth_cookies(response: Response) -> None:
-    secure = _is_secure_cookie()
+    secure = is_secure_cookie()
     for key in (ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE):
         response.delete_cookie(
             key=key,

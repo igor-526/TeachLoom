@@ -16,6 +16,24 @@ services:
     networks:
       - teachloom_network
 
+  presentations-nginx:
+    image: nginx:1.27-alpine
+    container_name: teachloom-presentations-nginx
+    restart: always
+    ports:
+      - "${EXPOSE_PRESENTATIONS_PORT:-8480}:80"
+    volumes:
+      - ./nginx/presentations.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/401.html:/usr/share/nginx/html/401.html:ro
+      - type: bind
+        source: ${PROJECTS_PATH:-/srv/PresentationMaster/output}
+        target: /srv/presentations
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - teachloom_network
+
 networks:
   teachloom_network:
     external: true
@@ -23,4 +41,3 @@ networks:
 volumes:
   teachloom_db_data:
     name: teachloom_db_data
-

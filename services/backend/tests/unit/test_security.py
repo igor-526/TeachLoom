@@ -93,6 +93,12 @@ def test_jwt_security_tokens_and_password_methods() -> None:
     assert refresh_payload["token_type"] == "refresh"
     assert refresh_payload["exp"] > access_payload["exp"]
 
+    presentations = security.create_presentations_token("teacher")
+    presentations_payload = security.decode_token(presentations)
+    assert presentations_payload["sub"] == "teacher"
+    assert presentations_payload["token_type"] == "presentations_teacher"
+    assert presentations_payload["exp"] > access_payload["exp"]
+
 
 def test_jwt_security_rejects_invalid_expired_and_tampered_tokens() -> None:
     security = JwtSecurity(secret_key=TEST_SECRET)

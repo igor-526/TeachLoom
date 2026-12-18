@@ -11,6 +11,7 @@ type AuthStatus = {
 
 type ProjectCard = {
   project_name: string;
+  presentation_url: string;
   name: string;
   description: string;
   created_at: string;
@@ -24,6 +25,7 @@ type ProjectDetail = ProjectCard & {
 const MOCK_PROJECTS: ProjectCard[] = [
   {
     project_name: "demo_project",
+    presentation_url: "http://127.0.0.1:8480/demo_project/",
     name: "Демо проект",
     description: "Описание для E2E-проверки авторизации",
     created_at: "2026-12-01T10:00:00Z",
@@ -190,15 +192,23 @@ test("главная страница TeachLoom: меню, таблица про
       el.scrollTop = 0;
     });
 
-    // Клики по ссылке и кнопкам действий не открывают Drawer и не меняют URL
-    const initialUrl = page.url();
-    await firstRow.getByRole("link").click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(page.url()).toBe(initialUrl);
+    // Ссылка «Наименование» содержит чистый presentation_url без токена
+    const titleLink = firstRow.getByRole("link");
+    await expect(titleLink).toHaveAttribute("href", first.presentation_url);
+    await expect(titleLink).toHaveAttribute("target", "_blank");
 
+    // Кнопка «Доступы» открывает Drawer доступов и закрывается
     await firstRow.getByRole("button", { name: "Доступы" }).click();
+    const accessesDialog = page.getByRole("dialog");
+    await expect(accessesDialog).toBeVisible();
+    await accessesDialog.getByRole("button", { name: "Закрыть" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Кнопка «Поделиться» открывает модальное окно и закрывается
     await firstRow.getByRole("button", { name: "Поделиться" }).click();
+    const shareDialog = page.getByRole("dialog");
+    await expect(shareDialog).toBeVisible();
+    await shareDialog.getByRole("button", { name: "Отмена" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // Клик по ячейке описания открывает Drawer справа шириной 50%

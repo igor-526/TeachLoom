@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/AppProviders";
 import { server } from "@/test/msw";
 import { ProjectsScreen } from "./ProjectsScreen";
@@ -11,6 +11,7 @@ const BASE = "http://api.test";
 const PROJECTS = [
   {
     project_name: "alpha",
+    presentation_url: "http://127.0.0.1:8480/alpha/",
     name: "Проект Альфа",
     description: "Описание Альфы",
     created_at: "2026-12-01T10:00:00Z",
@@ -18,6 +19,7 @@ const PROJECTS = [
   },
   {
     project_name: "beta",
+    presentation_url: "http://127.0.0.1:8480/beta/",
     name: "Проект Бета",
     description: "",
     created_at: "2026-12-03T10:00:00Z",
@@ -59,10 +61,17 @@ describe("ProjectsScreen", () => {
       http.get(`${BASE}/projects/beta`, () =>
         HttpResponse.json({ ...PROJECTS[1], changes: [] }),
       ),
+      http.get(`${BASE}/projects/alpha/accesses`, () => HttpResponse.json([])),
+      http.post(`${BASE}/projects/alpha/teacher-entry`, () =>
+        HttpResponse.json({
+          url: "http://127.0.0.1:8480/_auth/teacher?ticket=t1",
+        }),
+      ),
     );
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     delete process.env.NEXT_PUBLIC_API_BASE_URL;
   });
 
@@ -119,21 +128,77 @@ describe("ProjectsScreen", () => {
     });
   });
 
-  it("не открывает Drawer при клике по ссылке «Наименование» и кнопкам действий", async () => {
+  it("открывает презентацию через teacher-entry по обычному клику и сохраняет чистый href", async () => {
+    const user = userEvent.setup();
+    const popup = {
+      opener: window,
+      location: { href: "about:blank" },
+      close: vi.fn(),
+    } as unknown as Window;
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(popup);
+
+    renderScreen();
+    const link = await screen.findByRole("link", { name: "Проект Альфа" });
+    expect(link).toHaveAttribute("href", "http://127.0.0.1:8480/alpha/");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+
+    await user.click(link);
+    expect(openSpy).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(popup.opener).toBeNull();
+    await waitFor(() => {
+      expect(popup.location.href).toBe(
+        "http://127.0.0.1:8480/_auth/teacher?ticket=t1",
+      );
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("закрывает пустую вкладку при ошибке teacher-entry и предупреждает при блокировке popup", async () => {
+    const user = userEvent.setup();
+    const popup = {
+      opener: window,
+      location: { href: "about:blank" },
+      close: vi.fn(),
+    } as unknown as Window;
+    vi.spyOn(window, "open").mockReturnValueOnce(popup).mockReturnValueOnce(null);
+    server.use(
+      http.post(`${BASE}/projects/alpha/teacher-entry`, () =>
+        HttpResponse.json({ detail: "Ошибка входа" }, { status: 500 }),
+      ),
+    );
+
+    renderScreen();
+    const link = await screen.findByRole("link", { name: "Проект Альфа" });
+    await user.click(link);
+    await waitFor(() => expect(popup.close).toHaveBeenCalledTimes(1));
+
+    await user.click(link);
+    expect(
+      await screen.findByText(/Разрешите всплывающие окна/),
+    ).toBeInTheDocument();
+  });
+
+  it("открывает Drawer «Доступы» и модальное окно «Поделиться»; Drawer-ы взаимоисключающие", async () => {
     const user = userEvent.setup();
     renderScreen();
 
-    const link = await screen.findByRole("link", { name: "Проект Альфа" });
-    await user.click(link);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(await screen.findByText("Описание Альфы"));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Проект Альфа");
 
     const accessBtn = screen.getAllByRole("button", { name: "Доступы" })[0]!;
     await user.click(accessBtn);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      const dialogs = screen.getAllByRole("dialog");
+      expect(dialogs).toHaveLength(1);
+      expect(dialogs[0]).toHaveTextContent("Доступы: Проект Альфа");
+    });
 
     const shareBtn = screen.getAllByRole("button", { name: "Поделиться" })[0]!;
     await user.click(shareBtn);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Поделиться: Проект Альфа"),
+    ).toBeInTheDocument();
   });
 
   it("открывает Drawer шириной 50% справа по клику на строку, выводит все поля и закрывается", async () => {

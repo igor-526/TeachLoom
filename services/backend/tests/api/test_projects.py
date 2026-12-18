@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from core.exceptions import ClientError
 from core.schemas.api import ProjectCard, ProjectChange, ProjectDetail
 from core.services import ProjectsService
-from settings import projects_settings, settings
+from settings import project_access_settings, projects_settings, settings
 from utils.projects import FileProjectsReader
 
 BASE_CARD = {
@@ -28,6 +28,7 @@ CARD = {
 }
 HISTORY = [{"dt": "02.01", "description": "Правка", "number": 2}, {"dt": "01.01", "description": "Начало"}]
 ERROR = {"detail": "На сервере произошла ошибка"}
+PRESENTATIONS_BASE = "http://127.0.0.1:8480"
 NOT_FOUND_ROUTE = {"detail": "Ресурс не найден"}
 
 
@@ -35,6 +36,7 @@ NOT_FOUND_ROUTE = {"detail": "Ресурс не найден"}
 def client(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(settings, "debug", request.param)
     monkeypatch.setattr(projects_settings, "path", tmp_path)
+    monkeypatch.setattr(project_access_settings, "presentations_base_url", PRESENTATIONS_BASE)
     application = runpy.run_module("main")["app"]
     return TestClient(application, raise_server_exceptions=False)
 
@@ -52,9 +54,16 @@ def test_catalog(client: TestClient, tmp_path: Path) -> None:
 
     names = ["Z 教材 #1", "a"]
     write_project(tmp_path / names[1], CARD)
-    write_project(tmp_path / names[0], dict(CARD, project_name="wrong", changes=HISTORY), "utf-8-sig")
+    write_project(
+        tmp_path / names[0],
+        dict(CARD, project_name="wrong", presentation_url="https://evil.invalid/", changes=HISTORY),
+        "utf-8-sig",
+    )
 
-    expected_cards = [dict(BASE_CARD, project_name=name) for name in names]
+    expected_cards = [
+        dict(BASE_CARD, project_name=name, presentation_url=f"{PRESENTATIONS_BASE}/{quote(name, safe='')}/")
+        for name in names
+    ]
     catalog = client.get("/projects")
     assert catalog.status_code == 200 and catalog.json() == expected_cards
     for item in catalog.json():
@@ -79,7 +88,13 @@ def test_catalog(client: TestClient, tmp_path: Path) -> None:
     ):
         updated = client.get("/projects/a")
         assert updated.status_code == 200
-        assert updated.json() == {**BASE_CARD, "project_name": "a", "name": "Новое", "changes": []}
+        assert updated.json() == {
+            **BASE_CARD,
+            "project_name": "a",
+            "presentation_url": f"{PRESENTATIONS_BASE}/a/",
+            "name": "Новое",
+            "changes": [],
+        }
         read.assert_called_once_with("a")
 
 
@@ -123,7 +138,9 @@ def test_missing_and_special_files(client: TestClient, tmp_path: Path) -> None:
     (tmp_path / "linked/meta.json").symlink_to(tmp_path / "good/meta.json")
     os.mkfifo(tmp_path / "fifo/meta.json")
     (tmp_path / "directory/meta.json").mkdir()
-    assert client.get("/projects").json() == [dict(BASE_CARD, project_name="good")]
+    assert client.get("/projects").json() == [
+        dict(BASE_CARD, project_name="good", presentation_url=f"{PRESENTATIONS_BASE}/good/")
+    ]
     for name in ("missing", "link", "file", "empty", "linked", "fifo", "directory"):
         response = client.get(f"/projects/{name}")
         assert response.status_code == 404 and response.json() == {"detail": "Проект не найден"}
@@ -133,7 +150,7 @@ def test_invalid_names(client: TestClient) -> None:
     reader = Mock()
     for name in (".", "..", "a/b", "a\\b", "a\0b", ""):
         with pytest.raises(ClientError):
-            ProjectsService(reader).get_project(name)
+            ProjectsService(reader, PRESENTATIONS_BASE).get_project(name)
     assert not reader.mock_calls
     for name in ("%2E", "%2E%2E", "a%5Cb", "a%00b"):
         response = client.get(f"/projects/{name}")
@@ -166,7 +183,9 @@ def test_corrupt_projects(client: TestClient, tmp_path: Path) -> None:
         return original(path, flags, **kwargs)
 
     with patch("os.open", guarded):
-        assert client.get("/projects").json() == [dict(BASE_CARD, project_name="good")]
+        assert client.get("/projects").json() == [
+            dict(BASE_CARD, project_name="good", presentation_url=f"{PRESENTATIONS_BASE}/good/")
+        ]
         for folder in tmp_path.iterdir():
             if folder.name != "good":
                 response = client.get(f"/projects/{folder.name}")
@@ -201,7 +220,12 @@ def test_contract(client: TestClient) -> None:
     assert not hasattr(ProjectsService, "get_changes")
     schema = client.get("/openapi.json").json()
     project_paths = {path for path in schema["paths"] if path.startswith("/projects")}
-    assert project_paths == {"/projects", "/projects/{project_name}"}
+    assert project_paths == {
+        "/projects",
+        "/projects/{project_name}",
+        "/projects/{project_name}/accesses",
+        "/projects/{project_name}/teacher-entry",
+    }
     assert "/projects/{project_name}/changes" not in schema["paths"]
 
     for path_item in schema["paths"].values():

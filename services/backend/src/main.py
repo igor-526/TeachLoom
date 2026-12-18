@@ -9,8 +9,10 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from api.auth import router as auth_router
+from api.project_accesses import router as project_accesses_router
 from api.projects import router as projects_router
 from api.responses import ERROR_CONTENT
+from api.teacher_entry import router as teacher_entry_router
 from core.exceptions import ClientError, NotFoundError, UnauthorizedError
 from settings import settings
 from utils.configure_sentry import configure_sentry
@@ -49,6 +51,8 @@ app = Application(
 
 app.include_router(auth_router)
 app.include_router(projects_router)
+app.include_router(project_accesses_router)
+app.include_router(teacher_entry_router)
 
 app.add_middleware(
     CORSMiddleware,

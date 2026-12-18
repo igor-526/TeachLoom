@@ -182,3 +182,27 @@ curl -sS "http://127.0.0.1:8400/projects/cn_2026-12-16_new_year_kitchen"
 - В `GET /projects` сторонние файлы (например `index.html`), каталоги без
   метаданных, символьные ссылки и отдельные повреждённые проекты пропускаются,
   остальные рабочие проекты возвращаются.
+
+## Доступы к проектам и вход преподавателя (`006_projects_access`)
+
+### Переменные окружения (`services/backend/.env`)
+
+- `PRESENTATIONS_BASE_URL` — базовый URL сервера презентаций (`http://` или `https://`, завершающие `/` удаляются, по умолчанию `http://127.0.0.1:8480`).
+- `TEACHER_TICKET_TTL_SECONDS` — TTL одноразового тикета входа преподавателя в секундах (по умолчанию `60`, диапазон `10..600`).
+
+### Таблицы БД (миграция `20261218_0002_project_accesses`)
+
+- `project_accesses` — ссылки доступа учеников (`id`, `project_name`, `name`, уникальный `token`, `expires_at`, `created_at`, `updated_at`). Истёкшие записи сохраняются для истории без автоудаления.
+- `teacher_entry_tickets` — одноразовые тикеты входа преподавателя (`id`, уникальный SHA-256 `ticket_hash`, `project_name`, `expires_at`, `used_at`, `created_at`, `updated_at`).
+
+### Маршруты API
+
+- `GET /projects` и `GET /projects/{project_name}` дополнительно возвращают каноническое поле `presentation_url` (`<PRESENTATIONS_BASE_URL>/<encoded_project_name>/`), перезаписывающее одноимённое поле из `meta.json`.
+- `GET /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — список только активных доступов (`expires_at IS NULL OR expires_at > now()`), новых сверху. Каждый элемент содержит готовое поле `url` без сырого `token`.
+- `POST /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — создание доступа (`{"name": str | null, "duration_hours": int | null}`, `duration_hours` в диапазоне `1..87600`, `null` = бессрочно).
+- `DELETE /project-accesses/{access_id}` (защищённый, `Cache-Control: no-store`) — отзыв (удаление) доступа по UUID.
+- `POST /projects/{project_name}/teacher-entry` (защищённый, `Cache-Control: no-store`) — выдача одноразового URL `<PRESENTATIONS_BASE_URL>/_auth/teacher?ticket=<raw>` (при отключённой защите — чистый `presentation_url` без записи в БД).
+- `GET /teacher-entry/exchange?ticket=...` (внутренний для `presentations-nginx`) — атомарно погашает тикет, выставляет host-only cookie `tl_teacher_session` (stateless JWT `token_type="presentations_teacher"`, TTL = `REFRESH_TOKEN_EXPIRES_IN_DAYS`) и возвращает `302` на `/<encoded_project_name>/`.
+- `GET /project-accesses/verify` (внутренний для `nginx auth_request`) — проверяет `X-Original-URI` (отклоняет `/`, `/index.html`, `meta.json`, dotfiles и `.`/`..`) и cookie `tl_teacher_session` / `tl_project_access` или `?token=`. При валидном `?token=` выставляет host-only cookie `tl_project_access` с `Path=/<encoded_project_name>/`.
+
+Подробности настройки `presentations-nginx` см. в [presentations-nginx.md](./presentations-nginx.md).

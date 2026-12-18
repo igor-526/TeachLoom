@@ -44,7 +44,11 @@ Backend SHALL читать только непосредственные доч�
 
 ### Requirement: Состав карточек и фильтрация полей
 
-`ProjectCard` SHALL содержать канонический `project_name` (имя папки), обязательные строки `name`, `description`, `created_at`, `updated_at` и прочие дополнительные поля без верхнеуровневых `sources` и `changes`. `ProjectDetail` SHALL содержать все поля `ProjectCard` и обязательный массив `changes` объектов `ProjectChange` (`dt`, `description` и дополнительные поля) в исходном порядке, без верхнеуровневого `sources`.
+`ProjectCard` SHALL содержать канонический `project_name`, `presentation_url` (чистый URL проекта без токена на базе `PRESENTATIONS_BASE_URL`), обязательные строки `name`, `description`, `created_at`, `updated_at` и прочие дополнительные поля без верхнеуровневых `sources` и `changes`. `ProjectDetail` SHALL содержать все поля `ProjectCard` и обязательный массив `changes` объектов `ProjectChange` (`dt`, `description` и дополнительные поля) в исходном порядке, без верхнеуровневого `sources`.
+
+#### Scenario: Вычисляемый presentation_url и перезапись поля из meta.json
+- **WHEN** в `meta.json` присутствует собственное поле `presentation_url` либо оно отсутствует
+- **THEN** `GET /projects` и `GET /projects/{project_name}` возвращают в `presentation_url` канонический URL `<PRESENTATIONS_BASE_URL>/<encoded_project_name>/` без токена
 
 #### Scenario: Исключение sources без утечки
 - **WHEN** в `meta.json` поле `sources` содержит массив, `null`, произвольное невалидное значение или отсутствует

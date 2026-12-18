@@ -27,6 +27,7 @@ export const ProjectChangeSchema = z.looseObject({
 
 export const ProjectCardSchema = z.looseObject({
   project_name: z.string(),
+  presentation_url: z.string(),
   name: z.string(),
   description: z.string(),
   created_at: z.string(),
@@ -42,7 +43,7 @@ const ProjectsListSchema = z.array(ProjectCardSchema) satisfies z.ZodType<
   ProjectCardDto[]
 >;
 
-function parseOrThrow<T>(schema: z.ZodType<T>, raw: unknown): T {
+export function parseOrThrow<T>(schema: z.ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     notifyApiError(500, INVALID_RESPONSE_MESSAGE);

@@ -6,6 +6,7 @@ export type ProjectChangeDto = {
 
 export type ProjectCardDto = {
   project_name: string;
+  presentation_url: string;
   name: string;
   description: string;
   created_at: string;

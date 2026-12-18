@@ -9,6 +9,7 @@ import { useProjectsList } from "./useProjectsList";
 
 const CARD_A: ProjectCardDto = {
   project_name: "alpha",
+  presentation_url: "http://127.0.0.1:8480/alpha/",
   name: "Альфа",
   description: "Описание A",
   created_at: "2026-12-01T00:00:00Z",
@@ -22,6 +23,7 @@ const DETAIL_A: ProjectDetailDto = {
 
 const DETAIL_B: ProjectDetailDto = {
   project_name: "beta",
+  presentation_url: "http://127.0.0.1:8480/beta/",
   name: "Бета",
   description: "Описание B",
   created_at: "2026-12-02T00:00:00Z",

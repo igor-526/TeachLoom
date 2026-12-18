@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from pydantic import TypeAdapter
 
 from core.exceptions import ClientError, NotFoundError
@@ -8,8 +10,9 @@ _history = TypeAdapter(list[ProjectChange])
 
 
 class ProjectsService:
-    def __init__(self, reader: ProjectsReaderProtocol) -> None:
+    def __init__(self, reader: ProjectsReaderProtocol, presentations_base_url: str) -> None:
         self.reader = reader
+        self.presentations_base_url = presentations_base_url.rstrip("/")
 
     def list_projects(self) -> list[ProjectCard]:
         cards: list[ProjectCard] = []
@@ -34,7 +37,11 @@ class ProjectsService:
             raise NotFoundError("Проект не найден") from error
         if not isinstance(data, dict):
             raise ValueError("Ожидался объект метаданных")
-        metadata: dict[str, object] = {**data, "project_name": project_name}
+        metadata: dict[str, object] = {
+            **data,
+            "project_name": project_name,
+            "presentation_url": f"{self.presentations_base_url}/{quote(project_name, safe='')}/",
+        }
         # Верхнеуровневое sources не валидируется и удаляется до model_validate, чтобы не утекать через extra="allow".
         metadata.pop("sources", None)
         changes = _history.validate_python(metadata.pop("changes", []))

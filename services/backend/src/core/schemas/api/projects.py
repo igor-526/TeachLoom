@@ -16,6 +16,10 @@ class ProjectCard(BaseSchema):
 
     model_config = ConfigDict(extra="allow")
     project_name: str = Field(default=..., description="Полное имя папки для запроса подробной карточки проекта")
+    presentation_url: str = Field(
+        default=...,
+        description="Канонический URL презентации без токена, сформированный на базе PRESENTATIONS_BASE_URL",
+    )
     name: str = Field(default=..., description="Отображаемое название занятия, не обязательно уникальное")
     description: str = Field(default=..., description="Содержание занятия по данным автора")
     created_at: str = Field(default=..., description="Дата создания в исходном формате метафайла")

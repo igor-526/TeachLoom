@@ -109,6 +109,9 @@ class JwtSecurity:
     def create_refresh_token(self, subject: str) -> str:
         return self._create_token(subject, "refresh", self._refresh_token_ttl)
 
+    def create_presentations_token(self, subject: str) -> str:
+        return self._create_token(subject, "presentations_teacher", self._refresh_token_ttl)
+
     def decode_token(self, token: str) -> dict[str, Any]:
         try:
             payload = jwt.decode(

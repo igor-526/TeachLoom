@@ -14,6 +14,7 @@ const BASE = "http://api.test";
 
 const SAMPLE_CARD = {
   project_name: "proj_alpha",
+  presentation_url: "http://127.0.0.1:8480/proj_alpha/",
   name: "Альфа",
   description: "Описание проекта",
   created_at: "2026-12-01T10:00:00Z",

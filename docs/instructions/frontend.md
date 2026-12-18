@@ -123,3 +123,11 @@ PLAYWRIGHT_TEACHER_PASSWORD=<пароль> npm run test:e2e
 
 Сценарий проверки режима включённой защиты в `e2e/smoke.spec.ts` изолирован
 через `page.route` и выполняется без изменения `services/backend/.env`.
+
+## Доступы к проектам (`006_projects_access`)
+
+- Frontend не хранит `NEXT_PUBLIC_PRESENTATIONS_BASE_URL` и не склеивает URL презентаций: все адреса (`presentation_url`, URL одноразового входа из `POST /projects/{project_name}/teacher-entry`, `url` в записях доступа) приходят от backend и валидируются через Zod.
+- Ссылка в колонке «Наименование» имеет `href={presentation_url}` (`target="_blank"`, `rel="noopener noreferrer"`). Обычный левый клик синхронно открывает вкладку (`window.open("about:blank", "_blank")`), вызывает `POST /projects/{project_name}/teacher-entry` и переводит вкладку на полученный `url` (при ошибке вкладка закрывается, при блокировке popup показывается предупреждение). Модифицированный клик (Ctrl/Cmd/средняя кнопка) открывает чистый `href`.
+- Кнопка «Поделиться» открывает двухшаговое модальное окно `ShareProjectModal` (шаг 1: наименование, длительность в часах и 7 ярлыков от «2 часа» до «навсегда»; шаг 2: `readOnly` поле с готовым `url` и кнопка копирования с fallback через `textarea`).
+- Кнопка «Доступы» открывает справа `ProjectAccessesDrawer` шириной `50%` с 4 колонками («Наименование», «Выдан», «Действителен до», «Действия»), копированием ссылки и удалением с подтверждением через `App.useApp().modal.confirm`. Drawer «Доступы» и Drawer карточки проекта взаимоисключающие.
+- Поле `presentation_url` добавлено в `KNOWN_PROJECT_KEYS` в `ProjectDetailDrawer.tsx`, чтобы не дублироваться в секции «Дополнительные поля».

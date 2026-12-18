@@ -21,6 +21,12 @@ OPERATIONS_WITH_401 = {
     ("post", "/auth/refresh"),
     ("get", "/projects"),
     ("get", "/projects/{project_name}"),
+    ("get", "/projects/{project_name}/accesses"),
+    ("post", "/projects/{project_name}/accesses"),
+    ("delete", "/project-accesses/{access_id}"),
+    ("get", "/project-accesses/verify"),
+    ("post", "/projects/{project_name}/teacher-entry"),
+    ("get", "/teacher-entry/exchange"),
 }
 
 
@@ -92,3 +98,4 @@ def test_openapi_only_documents_supported_errors() -> None:
     component_schemas = schema.get("components", {}).get("schemas", {})
     assert "ErrorDto" not in component_schemas
     assert "AuthTokenPair" not in component_schemas
+    assert "ProjectAccessCookieGrant" not in component_schemas

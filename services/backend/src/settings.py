@@ -1,6 +1,7 @@
 import json
 from functools import cached_property
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,6 +42,36 @@ class ProjectsSettings(BaseSettings):
         if not value.is_absolute():
             raise ValueError("PROJECTS_PATH должен быть абсолютным")
         return value
+
+
+class ProjectAccessSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    presentations_base_url: str = Field(
+        default="http://127.0.0.1:8480",
+        alias="PRESENTATIONS_BASE_URL",
+    )
+    teacher_ticket_ttl_seconds: int = Field(
+        default=60,
+        alias="TEACHER_TICKET_TTL_SECONDS",
+        ge=10,
+        le=600,
+    )
+
+    @field_validator("presentations_base_url")
+    @classmethod
+    def validate_presentations_base_url(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("PRESENTATIONS_BASE_URL не может быть пустым")
+        parsed = urlsplit(stripped)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+            raise ValueError("PRESENTATIONS_BASE_URL должен начинаться с http:// или https:// и содержать хост")
+        return stripped.rstrip("/")
 
 
 class AuthSettings(BaseSettings):
@@ -162,4 +193,5 @@ class Settings(BaseSettings):
 
 settings = Settings()
 projects_settings = ProjectsSettings()
+project_access_settings = ProjectAccessSettings()
 auth_settings = AuthSettings()

@@ -40,6 +40,10 @@ def test_disabled_service_allows_access_and_rejects_login_refresh() -> None:
         service.login(TEST_PASSWORD)
     with pytest.raises(ClientError, match="Авторизация по паролю отключена"):
         service.refresh("any")
+    with pytest.raises(ClientError, match="Авторизация по паролю отключена"):
+        service.issue_presentations_token()
+    assert service.verify_presentations_token(None) is True
+    assert service.verify_presentations_token("broken") is True
 
 
 def test_enabled_service_login_status_verify_and_refresh(enabled_service: AuthService, security: JwtSecurity) -> None:
@@ -81,3 +85,9 @@ def test_enabled_service_rejects_invalid_tokens(enabled_service: AuthService, se
     for bad_refresh in (None, "", "broken", access, wrong_sub_refresh, expired):
         with pytest.raises(UnauthorizedError):
             enabled_service.refresh(bad_refresh)
+
+    presentations = enabled_service.issue_presentations_token()
+    assert enabled_service.verify_presentations_token(presentations) is True
+    wrong_sub_pres = security.create_presentations_token("student")
+    for bad_pres in (None, "", "broken", access, refresh, wrong_sub_pres, expired):
+        assert enabled_service.verify_presentations_token(bad_pres) is False
