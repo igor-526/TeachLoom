@@ -2,6 +2,9 @@
 
 ## Не выпущено
 
+- **Frontend (`NEXT_PUBLIC_API_BASE_URL=auto`):** добавлено автоматическое определение адреса backend как `${protocol}//api.${hostname}` в браузере (без дублирования `api.`, с явной ошибкой на SSR, `localhost`, IP и хостах без точки) для переиспользования одного образа между инстансами.
+- **CI/CD и деплой:** добавлен единый workflow `.github/workflows/deploy-release.yml` (параллельные проверки → сборка и публикация образов в GHCR → деплой по SSH через `openssh-client`), инструкция `docs/instructions/deploy.md` и серверная инфраструктура мультиинстансного деплоя без Docker Compose с манифестом инстансов, системным `nginx`/HTTPS и `ufw`.
+
 ## 0.1.0 — 2026-12-18
 
 Выпуск пилотной версии TeachLoom.
