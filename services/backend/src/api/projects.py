@@ -2,11 +2,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from api.responses import UNAUTHORIZED_RESPONSE
 from core.schemas.api import ProjectCard, ProjectDetail
 from core.services import ProjectsService
+from depends.auth import require_teacher_access
 from depends.services import get_projects_service
 
-router = APIRouter(prefix="/projects", tags=["Projects"])
+router = APIRouter(
+    prefix="/projects",
+    tags=["Projects"],
+    dependencies=[Depends(require_teacher_access)],
+    responses=UNAUTHORIZED_RESPONSE,
+)
 
 
 @router.get("")

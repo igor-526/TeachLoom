@@ -14,7 +14,7 @@ DC_FE = docker compose -p teachloom-frontend -f $(COMPOSE_FE)
 
 .PHONY: build build-nc test lint format full-check \
 		infra \
-		be-build be-build-nc be be-attach be-migrate \
+		be-build be-build-nc be be-attach be-migrate be-hash-password \
 		fe-build fe-build-nc fe fe-attach fe-dev
 
 # =====BUILD COMMANDS=====
@@ -43,6 +43,9 @@ be:
 
 be-attach:
 	$(DC_BE) up backend-service
+
+be-hash-password:
+	@PYTHONPATH=src uv run --directory $(SERVICES_DIR)/backend --no-sync python -c "import sys; from getpass import getpass; from utils.security import hash_password; pwd = getpass('Пароль: '); sys.exit('Ошибка: пароль не может быть пустым') if not pwd else print(\"TEACHER_PASSWORD_HASH='\" + hash_password(pwd) + \"'\")"
 
 # =====FRONTEND=====
 fe-build:

@@ -1,0 +1,31 @@
+.login-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f5f5f5;
+}
+
+.login-screen__card {
+  width: 100%;
+  max-width: 380px;
+}
+
+.login-screen__header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.login-screen__title {
+  margin: 0 0 4px !important;
+}
+
+.login-screen__submit {
+  margin-bottom: 0;
+}
+
+.login-screen__error {
+  margin-top: 16px;
+}

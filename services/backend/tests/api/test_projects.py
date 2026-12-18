@@ -211,8 +211,8 @@ def test_contract(client: TestClient) -> None:
     for route, model in (("/projects", "ProjectCard"), ("/projects/{project_name}", "ProjectDetail")):
         assert set(schema["paths"][route]) == {"get"}
         responses = schema["paths"][route]["get"]["responses"]
-        assert set(responses) == {"200", "400", "404", "500"}
-        for code in ("400", "404", "500"):
+        assert set(responses) == {"200", "400", "401", "404", "500"}
+        for code in ("400", "401", "404", "500"):
             err_schema = responses[code]["content"]["application/json"]["schema"]
             assert err_schema == {
                 "type": "object",

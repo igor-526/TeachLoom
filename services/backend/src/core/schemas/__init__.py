@@ -1,3 +1,4 @@
 from .baseschema import BaseSchema
+from .projections import AuthTokenPair
 
-__all__ = ["BaseSchema"]
+__all__ = ["AuthTokenPair", "BaseSchema"]

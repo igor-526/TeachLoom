@@ -1,2 +1,2 @@
-export { apiFetch, ApiClientError } from "./client";
+export { apiFetch, ApiClientError, attemptAuthRefresh } from "./client";
 export { parseErrorDetail } from "./errors";

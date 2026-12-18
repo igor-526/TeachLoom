@@ -1,6 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Route } from "@playwright/test";
 
-const API_BASE_URL = process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8400";
+const API_BASE_URL = (
+  process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8400"
+).replace(/\/+$/, "");
+
+type AuthStatus = {
+  enabled: boolean;
+  authenticated: boolean;
+};
 
 type ProjectCard = {
   project_name: string;
@@ -14,12 +21,63 @@ type ProjectDetail = ProjectCard & {
   changes: Array<{ dt: string; description: string }>;
 };
 
+const MOCK_PROJECTS: ProjectCard[] = [
+  {
+    project_name: "demo_project",
+    name: "Демо проект",
+    description: "Описание для E2E-проверки авторизации",
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-02T12:00:00Z",
+  },
+];
+
+function corsHeadersFor(route: Route): Record<string, string> {
+  const origin = route.request().headers()["origin"] ?? "http://127.0.0.1:3400";
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-credentials": "true",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "content-type, accept",
+    vary: "Origin",
+    "cache-control": "no-store",
+  };
+}
+
+async function fulfillJson(
+  route: Route,
+  status: number,
+  body: unknown,
+): Promise<void> {
+  await route.fulfill({
+    status,
+    contentType: "application/json",
+    headers: corsHeadersFor(route),
+    body: JSON.stringify(body),
+  });
+}
+
 test("главная страница TeachLoom: меню, таблица проектов, скролл и Drawer без ошибок", async ({
   page,
   request,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
+
+  const statusResponse = await request.get(`${API_BASE_URL}/auth/status`);
+  expect(statusResponse.status()).toBe(200);
+  const authStatus = (await statusResponse.json()) as AuthStatus;
+
+  const teacherPassword = process.env.PLAYWRIGHT_TEACHER_PASSWORD;
+  if (authStatus.enabled && !authStatus.authenticated) {
+    expect(
+      teacherPassword,
+      "Для E2E при включённой защите задайте PLAYWRIGHT_TEACHER_PASSWORD",
+    ).toBeTruthy();
+    const loginResponse = await request.post(`${API_BASE_URL}/auth/login`, {
+      data: { password: teacherPassword },
+    });
+    expect(loginResponse.status()).toBe(200);
+  }
 
   const listResponse = await request.get(`${API_BASE_URL}/projects`);
   expect(listResponse.status()).toBe(200);
@@ -28,8 +86,21 @@ test("главная страница TeachLoom: меню, таблица про
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
+  if (authStatus.enabled) {
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByLabel("Пароль").fill(teacherPassword!);
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(page).toHaveURL(/\/$/);
+  }
+
   await expect(page).toHaveTitle("TeachLoom");
   await expect(page.getByRole("heading", { name: "TeachLoom" })).toBeVisible();
+
+  if (authStatus.enabled) {
+    await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
+  } else {
+    await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
+  }
 
   // Левое сворачиваемое меню и активный пункт «Проекты»
   const nav = page.getByRole("navigation", { name: "Главное меню" });
@@ -162,6 +233,141 @@ test("главная страница TeachLoom: меню, таблица про
     await expect(dialog).toBeHidden();
   }
 
+  expect(errors).toEqual([]);
+});
+
+test("отключённая защита: прямой вход на / без кнопки выхода и редирект /login → /", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  const statusResponse = await request.get(`${API_BASE_URL}/auth/status`);
+  expect(statusResponse.status()).toBe(200);
+  const authStatus = (await statusResponse.json()) as AuthStatus;
+
+  if (authStatus.enabled) {
+    await page.route(`${API_BASE_URL}/**`, async (route) => {
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: corsHeadersFor(route) });
+        return;
+      }
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname === "/auth/status") {
+        await fulfillJson(route, 200, { enabled: false, authenticated: true });
+        return;
+      }
+      if (pathname === "/projects") {
+        await fulfillJson(route, 200, MOCK_PROJECTS);
+        return;
+      }
+      await route.continue();
+    });
+  }
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "TeachLoom" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
+
+  await page.goto("/login");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "TeachLoom" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
+test("включённая защита: редирект / → /login, ошибка пароля, вход, проекты и выход", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  let authenticated = false;
+  let projectsRequestedWhileUnauthenticated = false;
+  const expectedPassword = "e2e-teacher-password";
+
+  await page.route(`${API_BASE_URL}/**`, async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: corsHeadersFor(route) });
+      return;
+    }
+
+    const pathname = new URL(req.url()).pathname;
+
+    if (pathname === "/auth/status" && req.method() === "GET") {
+      await fulfillJson(route, 200, { enabled: true, authenticated });
+      return;
+    }
+
+    if (pathname === "/auth/refresh" && req.method() === "POST") {
+      if (authenticated) {
+        await fulfillJson(route, 200, { status: "ok" });
+      } else {
+        await fulfillJson(route, 401, { detail: "Требуется авторизация" });
+      }
+      return;
+    }
+
+    if (pathname === "/auth/login" && req.method() === "POST") {
+      const payload = req.postDataJSON() as { password?: string } | null;
+      if (payload?.password === expectedPassword) {
+        authenticated = true;
+        await fulfillJson(route, 200, { status: "ok" });
+      } else {
+        await fulfillJson(route, 401, { detail: "Неверный пароль" });
+      }
+      return;
+    }
+
+    if (pathname === "/auth/logout" && req.method() === "POST") {
+      authenticated = false;
+      await fulfillJson(route, 200, { status: "ok" });
+      return;
+    }
+
+    if (pathname === "/projects" && req.method() === "GET") {
+      if (!authenticated) {
+        projectsRequestedWhileUnauthenticated = true;
+        await fulfillJson(route, 401, { detail: "Требуется авторизация" });
+        return;
+      }
+      await fulfillJson(route, 200, MOCK_PROJECTS);
+      return;
+    }
+
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByTestId("main-screen")).toHaveCount(0);
+  await expect(page.getByLabel("Пароль")).toBeVisible();
+  await expect(page.locator("form input")).toHaveCount(1);
+  await expect(page.locator('input[type="password"]')).toHaveCount(1);
+  expect(projectsRequestedWhileUnauthenticated).toBe(false);
+
+  await page.getByLabel("Пароль").fill("wrong-password");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByTestId("login-screen").getByRole("alert")).toContainText("Неверный пароль");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.getByLabel("Пароль").fill(expectedPassword);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("main-screen")).toBeVisible();
+  await expect(page.getByText("Демо проект")).toBeVisible();
+
+  const logoutButton = page.getByRole("button", { name: "Выйти" });
+  await expect(logoutButton).toBeVisible();
+  await logoutButton.click();
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel("Пароль")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

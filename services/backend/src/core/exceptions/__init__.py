@@ -4,6 +4,7 @@ from .base import (
     ClientError,
     NotFoundError,
     ServiceUnavailableError,
+    UnauthorizedError,
 )
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     "ClientError",
     "NotFoundError",
     "ServiceUnavailableError",
+    "UnauthorizedError",
 ]

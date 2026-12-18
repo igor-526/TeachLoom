@@ -5,16 +5,23 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 
-from core.exceptions import ClientError, NotFoundError
+from core.exceptions import ClientError, NotFoundError, UnauthorizedError
 from main import (
     app,
     client_error_handler,
     not_found_error_handler,
+    unauthorized_error_handler,
     unexpected_error_handler,
     validation_error_handler,
 )
 
 SECRET = "super-secret-value-123"
+OPERATIONS_WITH_401 = {
+    ("post", "/auth/login"),
+    ("post", "/auth/refresh"),
+    ("get", "/projects"),
+    ("get", "/projects/{project_name}"),
+}
 
 
 def _dummy_request() -> Request:
@@ -39,6 +46,7 @@ def test_not_found_and_method_not_allowed() -> None:
     [
         (client_error_handler, ClientError("Некорректное действие"), 400, "Некорректное действие"),
         (not_found_error_handler, NotFoundError("Объект не найден"), 404, "Объект не найден"),
+        (unauthorized_error_handler, UnauthorizedError("Требуется авторизация"), 401, "Требуется авторизация"),
         (validation_error_handler, RequestValidationError([]), 400, "Проверьте параметры запроса"),
         (unexpected_error_handler, RuntimeError(SECRET), 500, "На сервере произошла ошибка"),
     ],
@@ -55,15 +63,24 @@ async def test_exception_handlers(
     assert response.status_code == expected_status
     assert body == {"detail": expected_detail}
     assert SECRET not in bytes(response.body).decode()
+    if expected_status == 401:
+        assert response.headers.get("cache-control") == "no-store"
 
 
 def test_openapi_only_documents_supported_errors() -> None:
     schema = TestClient(app).get("/openapi.json").json()
+    seen_with_401: set[tuple[str, str]] = set()
 
-    for path in schema["paths"].values():
-        for operation in path.values():
+    for route, path in schema["paths"].items():
+        for method, operation in path.items():
             errors = {status for status in operation["responses"] if int(status) >= 400}
-            assert errors == {"400", "404", "500"}
+            assert "422" not in errors
+            expected = {"400", "404", "500"}
+            if (method, route) in OPERATIONS_WITH_401:
+                expected = {"400", "401", "404", "500"}
+            assert errors == expected, f"{method.upper()} {route}: {errors}"
+            if "401" in errors:
+                seen_with_401.add((method, route))
             for status in errors:
                 assert operation["responses"][status]["content"]["application/json"]["schema"] == {
                     "type": "object",
@@ -71,4 +88,7 @@ def test_openapi_only_documents_supported_errors() -> None:
                     "required": ["detail"],
                     "additionalProperties": False,
                 }
-    assert "ErrorDto" not in schema.get("components", {}).get("schemas", {})
+    assert seen_with_401 == OPERATIONS_WITH_401
+    component_schemas = schema.get("components", {}).get("schemas", {})
+    assert "ErrorDto" not in component_schemas
+    assert "AuthTokenPair" not in component_schemas

@@ -10,6 +10,32 @@ Zod, Vitest и Playwright. Архитектурные правила и слои
 браузера через `src/api/client.ts` (`apiFetch`) на `NEXT_PUBLIC_API_BASE_URL`.
 Server-side `fetch` продуктовых данных и BFF Route Handlers запрещены.
 
+## Авторизация преподавателя
+
+При открытии приложения `AuthProvider` выполняет клиентский запрос
+`GET /auth/status` до монтирования рабочей оболочки и продуктовых запросов:
+
+- **Защита отключена** (`enabled: false`): `AuthGate` сразу открывает рабочий
+  интерфейс без кнопки выхода; переход на `/login` перенаправляет на `/`.
+- **Защита включена** (`enabled: true`): при `authenticated: false` выполняется
+  однократная попытка silent refresh (`POST /auth/refresh`). При неудаче
+  выполняется редирект на `/login` (страница входа без `MainScreenLayout`,
+  только поле пароля). В активной сессии в шапке (`MainScreenLayout`)
+  отображается кнопка-иконка выхода с tooltip «Выйти» (`POST /auth/logout`).
+- **Отказ проверки статуса** (сеть, `500`, невалидный JSON): приложение
+  остаётся заблокированным (fail-closed) и показывает экран ошибки с кнопкой
+  «Повторить».
+- **Cookies и авто-refresh**: `apiFetch` отправляет запросы с
+  `credentials: "include"`. При `401` на защищённом маршруте выполняется
+  single-flight `POST /auth/refresh` и однократный повтор исходного запроса
+  (для `/auth/{login,refresh,logout,status}` и `skipAuthRefresh: true`
+  авто-refresh не запускается).
+- **CORS и `AUTH_COOKIE_SECURE`**: поскольку браузер отправляет `HttpOnly`
+  cookie, в `services/backend/.env` в `CORS_ORIGINS` должен быть явно указан
+  origin frontend (wildcard `*` запрещён). При развёртывании по HTTP в локальной
+  сети (не `localhost`/`127.0.0.1`) с `DEBUG=false` задайте
+  `AUTH_COOKIE_SECURE=false`, иначе браузер не передаст cookie.
+
 ## Dev (локальный запуск)
 
 Порт dev-сервера: **3401**.
@@ -86,8 +112,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-При необходимости переопределить адреса:
+При необходимости переопределить адреса (и передать пароль, если живой backend
+запущен с включённой защитой):
 
 ```sh
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3401 PLAYWRIGHT_API_URL=http://127.0.0.1:8400 npm run test:e2e
+# При включённой защите на живом backend:
+PLAYWRIGHT_TEACHER_PASSWORD=<пароль> npm run test:e2e
 ```
+
+Сценарий проверки режима включённой защиты в `e2e/smoke.spec.ts` изолирован
+через `page.route` и выполняется без изменения `services/backend/.env`.

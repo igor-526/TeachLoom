@@ -2,8 +2,10 @@ import json
 from functools import cached_property
 from pathlib import Path
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from utils.security import is_valid_password_hash
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:3401",
@@ -11,6 +13,17 @@ DEFAULT_CORS_ORIGINS = [
     "http://localhost:3400",
     "http://127.0.0.1:3400",
 ]
+
+WEAK_SECRET_KEYS = frozenset(
+    {
+        "",
+        "app",
+        "changeme",
+        "secret",
+        "your-secret-key",
+        "<generate-a-random-jwt-secret>",
+    }
+)
 
 
 class ProjectsSettings(BaseSettings):
@@ -28,6 +41,63 @@ class ProjectsSettings(BaseSettings):
         if not value.is_absolute():
             raise ValueError("PROJECTS_PATH должен быть абсолютным")
         return value
+
+
+class AuthSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    teacher_password_hash: SecretStr | None = Field(default=None, alias="TEACHER_PASSWORD_HASH")
+    secret_key: SecretStr = Field(default=SecretStr(""), alias="SECRET_KEY")
+    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
+    access_token_expires_in_minutes: int = Field(default=15, alias="ACCESS_TOKEN_EXPIRES_IN_MINUTES", ge=1)
+    refresh_token_expires_in_days: int = Field(default=7, alias="REFRESH_TOKEN_EXPIRES_IN_DAYS", ge=1)
+    cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
+    environment: str = Field(default="development", alias="ENVIRONMENT")
+
+    @field_validator("teacher_password_hash", mode="before")
+    @classmethod
+    def normalize_teacher_password_hash(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            raw = value.get_secret_value().strip()
+            return SecretStr(raw) if raw else None
+        if isinstance(value, str):
+            raw = value.strip()
+            return raw or None
+        return value
+
+    @field_validator("cookie_secure", mode="before")
+    @classmethod
+    def normalize_cookie_secure(cls, value: object) -> object:
+        # Пустая строка из .env (например AUTH_COOKIE_SECURE=) означает «использовать not DEBUG».
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @property
+    def is_enabled(self) -> bool:
+        return self.teacher_password_hash is not None
+
+    @model_validator(mode="after")
+    def validate_auth_configuration(self) -> AuthSettings:
+        if not self.is_enabled:
+            return self
+        assert self.teacher_password_hash is not None
+        if not is_valid_password_hash(self.teacher_password_hash.get_secret_value()):
+            raise ValueError("TEACHER_PASSWORD_HASH имеет недопустимый формат pbkdf2-sha256")
+        secret = self.secret_key.get_secret_value().strip()
+        if not secret:
+            raise ValueError("SECRET_KEY обязателен при включённой авторизации преподавателя")
+        if self.environment.strip().lower() == "production" and secret.lower() in WEAK_SECRET_KEYS:
+            raise ValueError("SECRET_KEY содержит небезопасное значение для production")
+        if self.jwt_algorithm != "HS256":
+            raise ValueError("JWT_ALGORITHM должен быть равен HS256")
+        return self
 
 
 class Settings(BaseSettings):
@@ -67,6 +137,13 @@ class Settings(BaseSettings):
             return [item.strip() for item in raw.split(",") if item.strip()]
         return value
 
+    @field_validator("cors_origins")
+    @classmethod
+    def reject_wildcard_cors_origins(cls, value: list[str]) -> list[str]:
+        if any(origin.strip() == "*" for origin in value):
+            raise ValueError("CORS_ORIGINS не может содержать wildcard '*'")
+        return value
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @model_validator(mode="after")
@@ -85,3 +162,4 @@ class Settings(BaseSettings):
 
 settings = Settings()
 projects_settings = ProjectsSettings()
+auth_settings = AuthSettings()

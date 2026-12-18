@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { AppProviders } from "./AppProviders";
 import { MainScreenLayout } from "./MainScreenLayout";
+import { AuthProvider } from "@/features/auth/hooks/useAuth";
+import { AuthGate } from "@/features/auth/ui/AuthGate";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,7 +21,9 @@ export default function RootLayout({
       <body>
         <AntdRegistry>
           <AppProviders>
-            <MainScreenLayout>{children}</MainScreenLayout>
+            <AuthProvider>
+              <AuthGate Layout={MainScreenLayout}>{children}</AuthGate>
+            </AuthProvider>
           </AppProviders>
         </AntdRegistry>
       </body>

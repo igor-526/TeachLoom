@@ -15,6 +15,7 @@
 | `make be-migrate` | Запуск одноразового контейнера `backend-migration` (`alembic upgrade head`) |
 | `make be` | Запуск `backend-service` в фоне (порт `8400`) |
 | `make be-attach` | Запуск `backend-service` с присоединённым выводом |
+| `make be-hash-password` | Интерактивная генерация `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` (без отображения пароля) |
 | `make fe-build` | Сборка Docker-образа frontend |
 | `make fe-build-nc` | Сборка Docker-образа frontend без кеша |
 | `make fe` | Запуск `frontend-service` в фоне (порт `3400`) |

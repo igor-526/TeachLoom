@@ -1,0 +1,543 @@
+# Бриф: 005_teacher_access_system
+
+## Общий контекст — владелец router
+- Задача: `docs/tasks/005_teacher_access_system.md`; change: `005-teacher-access-system` (`openspec/changes/005-teacher-access-system/`).
+- Область: проектирование и формирование артефактов OpenSpec для системы доступов (первый этап — авторизация единственного преподавателя по паролю). Хеш пароля хранится в `.env` backend; при отсутствии переменной парольная защита отключается (доступ выдаётся вне зависимости от наличия токенов). На frontend при открытии сайта отображается страница логина с вводом только пароля (когда защита включена). При верном пароле backend выставляет в cookie `access_token` и `refresh_token` и проверяет токены в запросах. Референсная реализация (только чтение): `\\wsl.localhost\EqSiteCMS_WSL\srv\eqSiteCMS\services\backend` и `\\wsl.localhost\EqSiteCMS_WSL\srv\eqSiteCMS\services\frontend` — повторить логику без логина (только пароль) и с возможностью отключения парольного входа.
+- Явная точка остановки от пользователя: другой агент параллельно работает с frontend (`004_frontend`), поэтому **на данном этапе останавливаемся после формирования артефактов OpenSpec** (переход `planner → backend` не выполнять до отдельной команды пользователя).
+- Согласованные решения и ограничения:
+  - Работа строго по `.agents/skills/project-pipeline/SKILL.md`, `agents/planner.md`, `.agents/skills/frontend/SKILL.md`, `docs/instructions/backend.md`, `docs/instructions/frontend.md`.
+  - Все артефакты OpenSpec на русском языке (структурные заголовки и `SHALL`/`MUST` — на английском), с использованием существующих generated OpenSpec skills в `.agents/skills/` без копирования и перезаписи.
+  - Не менять, не откатывать и не присваивать исходный dirty diff, untracked-файлы и параллельные правки другого агента (`003_ifnrastructure_and_projects_cicd`, `004_frontend`, `services/frontend/**`).
+  - Не запускать общие тесты, форматирование или линтинг (особенно во frontend) параллельно с правками другого агента.
+  - `Makefile` и `services/backend/Makefile` — read-only.
+  - В `.docker-compose/docker-compose.backend.yml` не планировать секцию `environment:` — все переменные окружения backend описываются в `services/backend/.env` и `.env.example` (через `env_file`).
+  - Не читать и не записывать в артефакты/brief содержимое `.env` и реальные секреты.
+  - Не создавать commit, tag, новую ветку, не выполнять release/bump, не архивировать change и не синхронизировать main specs без отдельной прямой команды пользователя.
+- Исходная база (зафиксировано 2026-12-18):
+  - HEAD: `233fc4d2ee00f7e79694eb2e4acd77b51bf20535` (`Add read-only projects API (002-projects-read)`)
+  - Контрольные суммы защищённых файлов:
+    - `Makefile`: `8d63e195d8ab7e66c8813d07cb7bccd6e87ccbbf7db83b2a56314a950da463dd`
+    - `services/backend/Makefile`: `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594`
+    - `.gitignore`: `ed194fd0eb333339e1a970d515e587c99e720f343d9e11e31027c86789cf8ee5`
+    - `README.md`: `de74d61719ed4e2ec5d08b91a7c401410e33d78293c4dabed579e2894c5d8350`
+    - `docs/CHANGELOG.md`: `f05cf0fd3c3c9d4fdb30e90c59e91925be43fa6e13349cd1100a8d7aed33b3d5` (может обновляться параллельным агентом `004_frontend`)
+    - `services/backend/.env`: `3d4a9ad62df46b2194fca509893a58187d339ae0b682fc61cf323e331e8e34ae`
+    - `.env`, `services/frontend/.env`, `services/frontend/.env.local`: отсутствуют на момент старта.
+  - Снимок `git status --porcelain=v1 -uall` на старте:
+    - Изменённые (отслеживаемые): `.gitignore`, `README.md`, `docs/CHANGELOG.md`, `services/frontend/e2e/smoke.spec.ts`, `services/frontend/src/app/AppProviders.tsx`, `services/frontend/src/app/MainScreenLayout.test.tsx`, `services/frontend/src/app/MainScreenLayout.tsx`, `services/frontend/src/app/main-screen-layout.css`, `services/frontend/src/app/page.test.tsx`, `services/frontend/src/app/page.tsx`, `services/frontend/src/types/ui/primitives.ts`, `services/frontend/src/ui/index.ts`.
+    - Неотслеживаемые: `docs/briefs/003_ifnrastructure_and_projects_cicd.md`, `docs/briefs/004_frontend.md`, `docs/tasks/003_ifnrastructure_and_projects_cicd.md`, `docs/tasks/004_frontend.md`, `docs/tasks/005_teacher_access_system.md`, `openspec/changes/003-infrastructure-and-projects-cicd/**`, `openspec/changes/004-frontend/**`, `services/frontend/src/features/projects/**`, `services/frontend/src/types/api/projects.ts`, `services/frontend/src/ui/TableViewLayout.test.tsx`, `services/frontend/src/ui/TableViewLayout.tsx`, `services/frontend/src/ui/table-view-layout.css`.
+    - Примечание: параллельный агент активно меняет `services/frontend/**` и связанные файлы `004_frontend`; учитывать это при чтении и финальной проверке diff.
+- Окружение (проверено 2026-12-18 через `docker ps` и `wsl.exe`):
+  - `teachloom-backend-service`: Up About an hour (healthy), `0.0.0.0:8400->8000/tcp, [::]:8400->8000/tcp`
+  - `teachloom-db`: Up 2 hours, `0.0.0.0:5473->5432/tcp, [::]:5473->5432/tcp`
+  - `teachloom-frontend-service`: Up 15 hours, `0.0.0.0:3400->3400/tcp, [::]:3400->3400/tcp`
+  - Референсный WSL-дистрибутив `EqSiteCMS_WSL` доступен (чтение только через `wsl.exe -d EqSiteCMS_WSL --cd / -- <команда>`, путь `/srv/eqSiteCMS/services/{backend,frontend}`; флаг `--cd /` обязателен из-за ошибки трансляции пути `\\wsl.localhost\PresentationMaster\srv\TeachLoom`).
+  - `openspec` CLI: `/home/igor/.nvm/versions/node/v26.15.1/bin/openspec`.
+- Критерии приёмки текущего этапа (OpenSpec):
+  - Изучена референсная реализация `EqSiteCMS_WSL` (backend и frontend, только чтение) и текущая кодовая база `TeachLoom` (backend, frontend, `openspec/specs/**`, `openspec/changes/004-frontend/**` как контекст активных изменений).
+  - Создан валидный change `openspec/changes/005-teacher-access-system/` (`proposal.md`, `design.md`, `tasks.md`, `specs/**/spec.md`, `.openspec.yaml`) на русском языке.
+  - Пройдена строгая проверка `openspec status --change "005-teacher-access-system"` и `openspec validate 005-teacher-access-system --strict` (exit `0`).
+  - В `design.md` и `tasks.md` проверены архитектурные требования TeachLoom (слои backend, разделение ресурсов, протоколы `core/protocols/utils/` и `depends/utils.py`, нейминг `*_protocol.py`/`*_service.py`/`*_repository.py`, модели Pydantic с русскими docstring и `Field(default=..., description=...)`, отсутствие `environment:` в compose, контракты ошибок со строковым `detail`, CORS с credentials для cookie, CSR-only/Ant Design/Zod для frontend), а также указан точный write scope и критерии готовности для будущей реализации (отдельно для backend и frontend, чтобы при желании можно было выполнять поэтапно).
+  - Заполнена секция `## Planner` в этом brief.
+- Дополнительное требование пользователя (2026-12-18): «Приступай к реализации. И в корневом Makefile давай сделаем команду для генерации хеша по паролю».
+  - Точка остановки после OpenSpec снята; `004_frontend` завершена и закоммичена (`8a0c22877dcf9208967a45884e6c0b7aa81e86cd`, `PASS`).
+  - Разрешено изменение **только корневого `Makefile`** (по прямой просьбе пользователя) для добавления команды генерации хеша пароля + обновление `docs/instructions/makefile.md`. `services/backend/Makefile` остаётся read-only.
+  - Актуальная база (2026-12-18 перед Проходом 3): HEAD `8a0c22877dcf9208967a45884e6c0b7aa81e86cd` (`Add main navigation and projects UI (004-frontend)`). `git status --porcelain=v1 -uall`: ` M .gitignore`, ` M README.md`, ` M docs/CHANGELOG.md`; untracked: `docs/briefs/003_*`, `docs/briefs/005_*`, `docs/tasks/003_*`, `docs/tasks/005_*`, `docs/tasks/006_projects_access.md` (не трогать!), `openspec/changes/003-*`, `openspec/changes/005-*`. Контрольные суммы защищённых файлов совпадают с исходными: `Makefile` `8d63e195...`, `services/backend/Makefile` `e5ad6642...`, `.gitignore` `ed194fd0...`, `README.md` `de74d617...`, `docs/CHANGELOG.md` `f05cf0fd...`, `services/backend/.env` `3d4a9ad6...`.
+- Статус передачи и текущая роль: `completed` (синхронизировано, архивировано и подготовлено к коммиту в `main` по прямой команде пользователя «Синхронизируй, архивируй, коммить своё»; выпуск/bump/tag/push не запрашивались).
+
+## Правила совместного заполнения
+- Общий файл совпадает именем с задачей. Router создаёт заголовки до передачи.
+- Каждый агент дополняет только свою секцию узким patch, не переписывает файл.
+- Общий контекст изменяет только router; другие роли ссылаются на него и записывают новые решения у себя. Чужие результаты/статусы не исправляются молча.
+- Работа идёт последовательно по DAG; при параллельной независимой работе владельцы секций всё равно различны. Конфликты согласует router.
+- Каждый проход добавляется с датой и номером, прежние записи сохраняются.
+- Отдельно отмечаются сделанное, план, наблюдения, команды и exit code. Не писать «тесты пройдены», если они не запускались; не копировать секреты.
+
+## Router
+### Проход 1 — 2026-12-18
+- Маршрут: `router → planner` (остановка после формирования артефактов OpenSpec по явной просьбе пользователя, так как другой агент сейчас работает с frontend).
+- Создан brief `docs/briefs/005_teacher_access_system.md`, зафиксированы baseline (HEAD, `git status --porcelain=v1 -uall`, sha256 защищённых файлов, запущенные контейнеры, доступность `EqSiteCMS_WSL`).
+- Делегирование `planner`:
+  - Write scope: строго `openspec/changes/005-teacher-access-system/**` и секция `## Planner` в `docs/briefs/005_teacher_access_system.md`.
+  - Входные файлы (только чтение): `docs/tasks/005_teacher_access_system.md`, `docs/briefs/005_teacher_access_system.md`, `.agents/skills/project-pipeline/SKILL.md`, `agents/planner.md`, `.agents/skills/frontend/SKILL.md`, `.agents/skills/openspec-propose/SKILL.md`, `docs/instructions/backend.md`, `docs/instructions/frontend.md`, `openspec/config.yaml`, `openspec/specs/**`, `openspec/changes/004-frontend/**` (для согласования с текущим UI-каркасом), `services/backend/**` (без чтения `.env`), `services/frontend/**` (только чтение, учитывать параллельные правки), а также референс в `EqSiteCMS_WSL` (`/srv/eqSiteCMS/services/backend` и `/srv/eqSiteCMS/services/frontend`, только чтение через `wsl.exe -d EqSiteCMS_WSL --cd / -- ...`).
+  - Следующий ответственный: `planner`. После получения handoff остановиться и передать результат пользователю (без запуска `backend`).
+
+### Проход 2 — 2026-12-18
+- Получен handoff от `planner` (`Descartes`, `01a2889d-5925-78c2-a6d8-6e3b63d2f857`): статус `READY_FOR_USER_REVIEW`, блокирующих вопросов к пользователю нет. Агент `planner` закрыт (`previous_status.completed`; примечание: предыдущие вызовы `wait_agent` вернули `timed_out: true`, итоговое сообщение получено при `close_agent`).
+- По сообщению `planner` (и записи в `## Planner`), change `005-teacher-access-system` сформирован и валиден: `openspec status --change "005-teacher-access-system"` → exit `0` (`4/4 artifacts complete`), `openspec validate 005-teacher-access-system --strict` → exit `0` (`Change '005-teacher-access-system' is valid`).
+- Независимая сверка `router` (`git status --porcelain=v1 -uall` и `sha256sum`):
+  - Созданы строго 7 файлов в `openspec/changes/005-teacher-access-system/` (`.openspec.yaml`, `proposal.md`, `design.md`, `tasks.md`, `specs/teacher-auth-backend/spec.md`, `specs/teacher-auth-frontend/spec.md`, `specs/projects-read/spec.md`) и обновлён только `docs/briefs/005_teacher_access_system.md` (секция `## Planner`).
+  - Все контрольные суммы защищённых файлов (`Makefile`, `services/backend/Makefile`, `.gitignore`, `README.md`, `docs/CHANGELOG.md`, `services/backend/.env`) полностью совпали с baseline.
+  - Исходный dirty diff, untracked-файлы `003_*` / `004_*` и параллельные правки `services/frontend/**` не затронуты.
+- Остановка на этапе OpenSpec по явной просьбе пользователя: переход `planner → backend` **не выполнялся**; общие проверки (`format`/`lint`/`test`/`build`), `archive`, `sync main specs`, `commit`, `tag`, `release` и создание веток не выполнялись.
+- Следующий шаг после подтверждения пользователя: передать `backend` Этап A (backend-часть, задачи `1–3` в `tasks.md`), а Этап B (frontend-часть, задачи `4–5`) — строго после завершения `004_frontend`.
+
+### Проход 3 — 2026-12-18
+- Получена команда пользователя: приступить к реализации и добавить в корневой `Makefile` команду для генерации хеша по паролю.
+- Проверена актуальная база: `004_frontend` завершена и закоммичена (`HEAD 8a0c22877dcf9208967a45884e6c0b7aa81e86cd`, `PASS`, main specs синхронизированы, `services/frontend/**` чист). В рабочей копии появился сторонний untracked-файл `docs/tasks/006_projects_access.md` — не трогать.
+- Маршрут: `router → planner (Проход 2) → backend (Этап A: backend + корневой Makefile) → backend (Этап B: frontend) → quality_gate → PASS`.
+- Делегирование `planner` (Проход 2):
+  - Write scope: строго `openspec/changes/005-teacher-access-system/**` и секция `## Planner` (`### Проход 2 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md`.
+  - Цель: отразить в `proposal.md`, `design.md`, `specs/teacher-auth-backend/spec.md` и `tasks.md` команду генерации хеша пароля в корневом `Makefile` (прямая просьба пользователя; `services/backend/Makefile` остаётся read-only; плюс обновление `docs/instructions/makefile.md` и `docs/instructions/backend.md`), проверить совместимость `005-teacher-access-system` с актуальным `HEAD 8a0c228` и `openspec/specs/**`, и подтвердить `openspec validate 005-teacher-access-system --strict` (exit `0`).
+  - После handoff без вопросов — автономный переход к `backend` (Этап A).
+
+### Проход 4 — 2026-12-18
+- Получен handoff от `planner` (`Bohr`, `01a288b0-f2a9-7c42-9490-762ea6b99214`, закрыт): статус `READY_FOR_BACKEND`, блокирующих вопросов нет.
+- По сообщению `planner`: в `005-teacher-access-system` добавлена `.PHONY`-цель `be-hash-password` в корневом `Makefile` (с `getpass`, проверкой `if not pwd`, выводом `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` в одинарных кавычках), снята блокировка по `004_frontend`, уточнены `layout.tsx` (замена `MainScreenLayout` на `AuthProvider`/`AuthGate`) и `e2e/smoke.spec.ts` (адаптация `request.get(${API_BASE_URL}/projects)`). `openspec status --change "005-teacher-access-system"` и `openspec validate 005-teacher-access-system --strict` → exit `0` (`4/4 artifacts complete`, valid).
+- Независимая сверка `router`: контрольные суммы всех защищённых файлов (`Makefile`, `services/backend/Makefile`, `.gitignore`, `README.md`, `docs/CHANGELOG.md`, `services/backend/.env`) совпадают с baseline. В `git status` появились внешние изменения другого агента/пользователя (архив `003-infrastructure-and-projects-cicd`, `openspec/specs/{infra-docs,projects-cicd}/spec.md`, `openspec/changes/006-projects-access/.openspec.yaml`) — не трогать.
+- Автономный переход `planner → backend` (Этап A — Backend + корневой `Makefile`, задачи `1–3` из `tasks.md`):
+  - Write scope: строго `Makefile` (только цель `be-hash-password` и `.PHONY`), `services/backend/pyproject.toml`, `services/backend/uv.lock`, `services/backend/.env.example`, `services/backend/src/settings.py`, `services/backend/src/main.py`, `services/backend/src/core/exceptions/{__init__,base}.py`, `services/backend/src/core/protocols/utils/{__init__,security_protocol}.py`, `services/backend/src/core/schemas/__init__.py`, `services/backend/src/core/schemas/api/{__init__,auth}.py`, `services/backend/src/core/schemas/projections/{__init__,auth}.py`, `services/backend/src/core/services/{__init__,auth_service}.py`, `services/backend/src/utils/security.py`, `services/backend/src/depends/{utils,services,auth}.py`, `services/backend/src/api/{responses,auth,projects}.py`, `services/backend/tests/**`, `docs/instructions/makefile.md`, `docs/instructions/backend.md`, `docs/CHANGELOG.md` (только секция «Не выпущено», сохранив существующие записи), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы `1–3`), секция `## Backend` (`### Проход 1 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md`.
+  - `services/backend/Makefile`, `.docker-compose/docker-compose.backend.yml`, `services/backend/.env`, `services/frontend/**`, `003-*`, `006-*` — НЕ трогать.
+  - После Этапа A запланирован Этап B (frontend, задачи `4–5`) и общий `quality_gate`.
+
+### Проход 5 — 2026-12-18
+- Получен handoff от `backend` (`Confucius`, `01a288b5-e97d-70f1-a4ff-42aa7ca67f49`, закрыт): статус `READY_FOR_STAGE_B` (Этап A: backend + корневой `Makefile`, пункты `1.1`–`3.5`).
+- По сообщению `backend` (Проход 1):
+  - `uv add "pyjwt>=2.10.1" && uv sync --locked` → exit `0` (`pyjwt==2.15.1`);
+  - `make format` → exit `0`, `make lint` → exit `0` (`mypy` 55 files, `flake8` 0 issues), `make test` → exit `0` (`99 passed`, coverage `src` `98.41%`), `uv run basedpyright` → exit `0`;
+  - `make be-hash-password` проверена через PTY (непустой пароль → exit `0`, формат `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$600000$...'`, пробелы сохраняются, `verify_password` подтверждена; пустой пароль → exit `2`, `stdout` пуст);
+  - `make be-build && make be` → exit `0`; smoke в режиме disabled (`:8400`) и в режиме enabled (временный изолированный контейнер `teachloom-backend:latest`, удалён после проверки) пройдены.
+- Независимая сверка `router` (`git status --porcelain=v1 -uall`, `git diff Makefile docs/CHANGELOG.md`, `sha256sum`, `docker ps`, чекбоксы `tasks.md`):
+  - Все изменения Этапа A строго в пределах write scope; чекбоксы `1.1`–`3.5` отмечены `[x]`, `4.1`–`5.3` — `[ ]`.
+  - В `Makefile` добавлена только `.PHONY`-цель `be-hash-password` (`sha256`: `90a58342bce36f5c0a75eeaad66fcc6b67def219ce8406b3b543900064282615`); в `docs/CHANGELOG.md` запись добавлена в верхнее `## Не выпущено` с сохранением прежних записей (`sha256`: `395cec7cb58a8869b212ce151a78edd768afc808266708986939ed3471a55`).
+  - Защищённые файлы не тронуты (sha256 совпадают): `services/backend/Makefile` (`e5ad6642...`), `.gitignore` (`ed194fd0...`), `README.md` (`de74d617...`), `services/backend/.env` (`3d4a9ad6...`). `services/frontend/**` чист.
+  - `teachloom-backend-service` работает в статусе `Up (healthy)` на `0.0.0.0:8400->8000/tcp`.
+  - Примечание: в `git status` присутствуют сторонние неотслеживаемые файлы `006_projects_access` (`docs/tasks/006_projects_access.md`, `docs/briefs/006_projects_access.md`, `openspec/changes/006-projects-access/**`) и архив `003-infrastructure-and-projects-cicd` — не трогать.
+- Автономный переход к Этапу B (`backend`, узкий профиль `agents/frontend.md`, Проход 2, задачи `4.1`–`5.3`):
+  - Write scope: строго `services/frontend/src/types/api/{auth,http}.ts`, `services/frontend/src/lib/authEvents.ts`, `services/frontend/src/api/{client,client.test,index}.ts`, `services/frontend/src/features/auth/{app,ui,hooks,services}/**`, `services/frontend/src/app/{layout,MainScreenLayout,MainScreenLayout.test}.tsx`, `services/frontend/src/app/login/page.tsx`, `services/frontend/e2e/smoke.spec.ts`, `docs/instructions/frontend.md`, `docs/CHANGELOG.md` (только верхняя секция `## Не выпущено`, с сохранением записи Этапа A и прежних записей), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы `4.1`–`5.3`), секция `## Backend` (`### Проход 2 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md`.
+  - Запрещено трогать: `services/backend/**`, `Makefile`, `services/backend/Makefile`, `.docker-compose/**`, `services/frontend/src/app/{AppProviders,page}.tsx`, `services/frontend/src/features/projects/**`, `003-*`, `006-*`, `openspec/specs/**`, `proposal.md`/`design.md`/`specs/**`.
+  - После завершения Этапа B — передать весь результат (`005-teacher-access-system`, Этапы A + B) на независимую проверку `quality_gate`.
+
+### Проход 6 — 2026-12-18
+- Получен handoff от `backend` (профиль `agents/frontend.md`, `Gibbs`, `01a288c0-d6e8-7c71-a012-4ff80b707fbb`, закрыт): статус `READY_FOR_GATE` (Этап B: frontend, пункты `4.1`–`5.3`).
+- По сообщению `backend` (Проход 2):
+  - `npm run lint` (`eslint .`) → exit `0`, `npm run typecheck` (`tsc --noEmit`) → exit `0`, `npm test` (`vitest run`) → exit `0` (`16` test files, `85` tests passed), `npm run build` (`next build`) → exit `0` (маршруты `/`, `/_not-found`, `/login`);
+  - `make fe-build && make fe` → exit `0` (порт `0.0.0.0:3400`);
+  - после точечной правки локаторов в `e2e/smoke.spec.ts` повторно прогнаны `npm run lint`, `npm run typecheck`, `npm run test:e2e` → exit `0` (`4 passed`).
+- Независимая сверка `router` (`git status --porcelain=v1 -uall`, `git diff docs/CHANGELOG.md`, `sha256sum`, чекбоксы `tasks.md`, `docker ps`):
+  - HEAD: `8a0c22877dcf9208967a45884e6c0b7aa81e86cd`.
+  - Все изменения Этапа B строго в пределах write scope; `services/frontend/src/features/auth/` содержит строго 4 подкаталога (`app`, `hooks`, `services`, `ui`) без файлов в корне.
+  - Все 16 чекбоксов `1.1`–`5.3` в `openspec/changes/005-teacher-access-system/tasks.md` отмечены `[x]`.
+  - В `docs/CHANGELOG.md` запись Этапа B добавлена в верхнее `## Не выпущено` с сохранением записи Этапа A и прежних записей (`sha256`: `9b6008bec24cf14a0d5fbe193924b8f13dd2c13ea4fb966f1170a0f577dca7c4`).
+  - Защищённые файлы и файлы вне scope не изменялись (`Makefile` `90a58342...`, `services/backend/Makefile` `e5ad6642...`, `.gitignore` `ed194fd0...`, `README.md` `de74d617...`, `services/backend/.env` `3d4a9ad6...`, `services/frontend/package.json` `f6496d83...`, `AppProviders.tsx` `8e5263b0...`, `page.tsx` `ad50ec67...`, `.docker-compose/docker-compose.backend.yml` `8b733bc1...`, `.docker-compose/docker-compose.frontend.yml` `e420aba3...`).
+  - Контейнеры: `teachloom-frontend-service` Up (`0.0.0.0:3400->3400/tcp`), `teachloom-backend-service` Up healthy (`0.0.0.0:8400->8000/tcp`), `teachloom-db` Up (`0.0.0.0:5473->5432/tcp`).
+- Автономный переход `backend → quality_gate` (Проход 1 — полная независимая проверка Этапов A + B для `005-teacher-access-system`, включая корневой `Makefile` и `make be-hash-password`):
+  - Write scope `quality_gate`: строго секция `## Quality_gate` (`### Проход 1 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md` (продукт, тесты, `openspec/**` и `docs/**` не менять; при дефектах — вернуть `FAIL` через `router`).
+
+### Проход 7 — 2026-12-18
+- Получен handoff от `quality_gate` (`Sagan`, `01a288ca-7755-7110-bbec-4395883efebd`, закрыт): вердикт **`FAIL`**.
+  - Этап A (backend + корневой `Makefile`): без блокирующих дефектов.
+  - Этап B (frontend): 1 блокирующий дефект **`D-1` (High)** — нарушение границ импортов слоёв: `services/frontend/src/features/auth/ui/AuthGate.tsx:7` импортирует `MainScreenLayout` напрямую из `@/app/MainScreenLayout`. Причина частично отражена в `openspec/changes/005-teacher-access-system/design.md:155`, где прямо указано рендерить `<MainScreenLayout ...>` внутри `AuthGate`.
+  - Неблокирующие наблюдения: `N-1` (pre-existing `cors_origins: list[str]` без `NoDecode` в `services/backend/src/settings.py:120` — вне объёма `005`, в этой задаче не трогаем); `N-2` (minor: `LoginScreen.tsx:7` импортирует чистую функцию `resolveAuthErrorMessage` напрямую из `../services/auth` — опционально реэкспортировать из `../hooks/useAuth` при исправлении frontend).
+- Независимая сверка `router`: контрольные суммы всех 11 защищённых файлов совпадают с состоянием до `quality_gate`; лишних файлов в рабочей копии нет.
+- Возврат по DAG (`router → planner (Проход 3) → backend (Этап B, Проход 3) → quality_gate (Проход 2)`):
+  - Делегирование `planner` (Проход 3):
+    - Write scope: строго `openspec/changes/005-teacher-access-system/design.md`, `openspec/changes/005-teacher-access-system/tasks.md` и секция `## Planner` (`### Проход 3 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md`.
+    - Цель: синхронизировать раздел 9 `design.md` (строки 155, 160) и пункт `4.3` `tasks.md` под устранение импорта `@/app` из `src/features/auth/ui/AuthGate.tsx` — зафиксировать передачу компонента оболочки пропом `Layout={MainScreenLayout}` из `src/app/layout.tsx` (или через тонкую клиентскую обёртку в `src/app/`, выбрать наиболее минимальный вариант: `Layout: ComponentType<{ actions?: ReactNode; children: ReactNode }>` из `src/app/layout.tsx`, так как `MainScreenLayout` уже Client Component) и подтвердить `openspec validate 005-teacher-access-system --strict` (exit `0`).
+    - После handoff — сразу передать исправление `backend` (Этап B, Проход 3), затем повторить `quality_gate` (Проход 2).
+
+### Проход 8 — 2026-12-18
+- Получен handoff от `planner` (`Laplace`, `01a288d2-24f8-7d50-a02e-13bcb18bb754`, закрыт): статус `READY_FOR_BACKEND`.
+  - В `openspec/changes/005-teacher-access-system/design.md` (раздел 9, строки 151–155 и 160) зафиксирована передача `Layout: ComponentType<{ actions?: ReactNode; children: ReactNode }>` в `AuthGate` без импорта `@/app` внутри `src/features/auth/`, а в `src/app/layout.tsx` — `<AuthProvider><AuthGate Layout={MainScreenLayout}>{children}</AuthGate></AuthProvider>`.
+  - В `openspec/changes/005-teacher-access-system/tasks.md` уточнён пункт `4.3`, чекбоксы `4.3` и `5.3` возвращены в `[ ]`.
+  - По сообщению `planner`: `openspec status --change "005-teacher-access-system"` → exit `0`, `openspec validate 005-teacher-access-system --strict` → exit `0`.
+- Автономный переход `planner → backend` (Этап B, профиль `agents/frontend.md`, Проход 3 — исправление дефекта `D-1`):
+  - Write scope: строго `services/frontend/src/features/auth/ui/AuthGate.tsx`, `services/frontend/src/features/auth/ui/AuthGate.test.tsx`, `services/frontend/src/app/layout.tsx`, `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы `4.3` и `5.3` после фактического выполнения и проверок), секция `## Backend` (`### Проход 3 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md`.
+  - Неблокирующие `N-1` (pre-existing backend `cors_origins`) и `N-2` (`resolveAuthErrorMessage` в `LoginScreen.tsx`) оставляем вне этого узкого исправления (чтобы не раздувать diff).
+  - После исправления и повторных проверок (`rg`, `lint`, `typecheck`, `test`, `build`, `make fe-build && make fe`, `test:e2e`) — передать на повторную проверку `quality_gate` (Проход 2).
+
+### Проход 9 — 2026-12-18
+- Получен handoff от `backend` (Этап B, профиль `agents/frontend.md`, Проход 3): статус `READY_FOR_GATE`.
+  - По отчёту исполнителя дефект `D-1` устранён: из `services/frontend/src/features/auth/ui/AuthGate.tsx` удалён прямой импорт `@/app/MainScreenLayout`, добавлен проп `Layout: ComponentType<{ actions?: ReactNode; children: ReactNode }>`, в `services/frontend/src/app/layout.tsx` передаётся `<AuthGate Layout={MainScreenLayout}>`, обновлены тесты `AuthGate.test.tsx`, возвращены `[x]` в пунктах `4.3` и `5.3` `openspec/changes/005-teacher-access-system/tasks.md`.
+- Независимая сверка `router`:
+  - `HEAD` остался `8a0c22877dcf9208967a45884e6c0b7aa81e86cd`.
+  - Контрольные суммы (`sha256sum`) всех 11 защищённых файлов (`Makefile`, `services/backend/Makefile`, `.gitignore`, `README.md`, `docs/CHANGELOG.md`, `services/backend/.env`, `services/frontend/package.json`, `services/frontend/src/app/AppProviders.tsx`, `services/frontend/src/app/page.tsx`, `.docker-compose/docker-compose.backend.yml`, `.docker-compose/docker-compose.frontend.yml`) полностью совпали с состоянием после `quality_gate` Проход 1. Содержимое `services/backend/.env` не читалось.
+  - `git status --porcelain=v1 -uall`: состав файлов соответствует write scope и baseline (`003-*`, `006-*` не затронуты).
+- Автономный переход `backend → quality_gate` (Проход 2 — независимая повторная проверка):
+  - Write scope: строго секция `## Quality_gate` (`### Проход 2 — 2026-12-18`) в `docs/briefs/005_teacher_access_system.md` (продуктовые файлы, `tasks.md`, `design.md`, `Makefile`, `CHANGELOG.md`, `.env` не изменять).
+  - Цель: независимо проверить устранение дефекта `D-1` (включая `design.md`, `AuthGate.tsx`, `AuthGate.test.tsx`, `layout.tsx`, `rg -n "@/app" services/frontend/src/features/ --glob '!**/*.test.*'`), повторно прогнать обязательные проверки frontend (`lint`, `typecheck`, `test`, `build`), убедиться, что `teachloom-frontend-service` запущен на актуальном образе (`teachloom-frontend:latest`) и прогнать `npm run test:e2e`, проверить OpenSpec (`openspec status`, `openspec validate --strict`, чекбоксы `tasks.md`), а также удостовериться в сохранности backend/baseline/контрольных сумм. Вынести итоговый вердикт `PASS` или `FAIL`.
+
+### Проход 10 — 2026-12-18
+- Получен handoff от `quality_gate` (`Curie`, `01a288d9-f270-7831-b912-9ca871d77665`, закрыт): итоговый вердикт **`PASS`**.
+  - По отчёту `quality_gate` (Проход 2): блокирующий дефект `D-1` закрыт, `openspec status` и `openspec validate --strict` прошли (exit `0`), все 16 пунктов `tasks.md` отмечены `[x]`, `rg` по границам импортов вернул 0 совпадений, `npm run lint && npm run typecheck && npm test && npm run build` прошли (exit `0`, `16/16` файлов, `85/85` тестов), `teachloom-frontend-service` работает на актуальном образе `teachloom-frontend:latest` (`sha256:0ed8411d...`), `npm run test:e2e` прошёл (`4 passed (3.8s)`), `teachloom-backend-service` работает на том же образе `sha256:32a898b7...`.
+  - Новых блокирующих дефектов нет; `N-1` (pre-existing `cors_origins` без `NoDecode` в `services/backend/src/settings.py:120`) и `N-2` (`resolveAuthErrorMessage` в `services/frontend/src/features/auth/ui/LoginScreen.tsx:7`) зафиксированы как неблокирующие.
+- Независимая сверка `router`:
+  - `HEAD`: `8a0c22877dcf9208967a45884e6c0b7aa81e86cd`.
+  - Контрольные суммы (`sha256sum`) всех 11 защищённых файлов совпали `11/11` с состоянием после Прохода 1; содержимое `services/backend/.env` не читалось.
+  - `git status --porcelain=v1 -uall`: `89` записей (без изменений состава), `docs/briefs/005_teacher_access_system.md` содержит подсекцию `### Проход 2 — 2026-12-18` в `## Quality_gate`.
+- Статус DAG: **`PASS`** (Этап A — backend + `make be-hash-password`, Этап B — frontend). Архивация change `005-teacher-access-system`, синхронизация `openspec/specs/`, выпуск версии (bump/tag) и `git commit` не выполнялись — ожидается отдельная прямая команда пользователя.
+
+### Проход 11 — 2026-12-18
+- Получена прямая команда пользователя: «Всё ок. Синхронизируй, архивируй, коммить своё» (после подтверждения `PASS` от `quality_gate` Проход 2 и проверки работы на `http://127.0.0.1:3400`).
+- Выполнена финальная синхронизация delta-спецификаций `005-teacher-access-system` → `openspec/specs/` (по `openspec-sync-specs` / `openspec-archive-change`, без lifecycle-действий):
+  - `openspec/specs/teacher-auth-backend/spec.md` — создана новая основная спецификация (`9` requirements, `27` scenarios);
+  - `openspec/specs/teacher-auth-frontend/spec.md` — создана новая основная спецификация (`6` requirements, `13` scenarios);
+  - `openspec/specs/projects-read/spec.md` — обновлено требование `Границы доступа и ошибки` (добавлены требование `access_token`, код `401` в OpenAPI и 2 новых сценария; остальные требования и формулировки исходных сценариев сохранены без изменений).
+  - Проверки синхронизации:
+    - `openspec instructions archive --change "005-teacher-access-system" --json` → exit `0` (lifecycle отсутствует);
+    - `openspec validate --specs --strict` → exit `0` (`Totals: 12 passed, 0 failed (12 items)`);
+    - проверка отсутствия delta-заголовков (`## ADDED|MODIFIED|REMOVED|RENAMED Requirements`) в 3 синхронизированных спецификациях и сверка полного совпадения требований/сценариев с delta → exit `0`.
+- Выполнена архивация change:
+  - `mv openspec/changes/005-teacher-access-system openspec/changes/archive/2026-12-18-005-teacher-access-system` → exit `0` (сохранены `.openspec.yaml`, `proposal.md`, `design.md`, `tasks.md`, `specs/**`);
+  - `openspec list --json` → exit `0` (`005-teacher-access-system` отсутствует среди активных; `006-projects-access` не затронут).
+- Подготовлен один коммит в ветке `main` строго с файлами задачи `005_teacher_access_system`:
+  - В `docs/CHANGELOG.md` в индекс добавляется **только** hunk `005_teacher_access_system` (Этапы A и B) под `## Не выпущено`; hunk задачи `003_ifnrastructure_and_projects_cicd` оставлен в working tree без изменений.
+  - Сторонние изменения и чужие задачи (`001-init` архивация/спеки, `.gitignore`, `README.md`, `003_*`, `006_*`, `services/backend/.env`) не индексируются и не изменяются.
+  - Выпуск версии (bump в `pyproject.toml`/`package.json`), перенос из `## Не выпущено`, `git tag`, смена ветки и `git push` не выполнялись (не запрашивались).
+
+## Planner
+### Проход 1 — 2026-12-18
+- **Прочитанный код и источники (только чтение, `.env` не читался):**
+  - *Контракты и инструкции:* `AGENTS.md`, `.agents/skills/project-pipeline/SKILL.md`, `agents/planner.md`, `agents/quality_gate.md`, `.agents/skills/frontend/SKILL.md`, `.agents/skills/openspec-propose/SKILL.md`, `docs/instructions/backend.md`, `docs/instructions/frontend.md`, `openspec/config.yaml`, `docs/tasks/005_teacher_access_system.md`, `docs/briefs/005_teacher_access_system.md`, `docs/briefs/EXAMPLE.md`.
+  - *Baseline `TeachLoom`:* `openspec/specs/projects-read/spec.md`, `openspec/changes/003-infrastructure-and-projects-cicd/proposal.md`, `openspec/changes/004-frontend/{proposal,design,tasks}.md`, `openspec/changes/004-frontend/specs/frontend-navigation/spec.md`; `.docker-compose/docker-compose.backend.yml`; `services/backend/.env.example`, `pyproject.toml`, `src/main.py`, `src/settings.py`, `src/api/projects.py`, `src/core/exceptions/{__init__,base}.py`, `src/core/protocols/utils/{__init__,project_reader_protocol}.py`, `src/core/schemas/{__init__,baseschema}.py`, `src/core/schemas/api/{__init__,projects}.py`, `src/core/schemas/projections/__init__.py`, `src/core/services/{__init__,projects_service}.py`, `src/depends/{repositories,services,utils}.py`, `src/utils/projects.py`, `tests/{conftest,test_runtime_units}.py`, `tests/api/{test_errors,test_health,test_projects}.py`, `tests/unit/{test_model_descriptions,test_projects_settings}.py`; `services/frontend/package.json`, `src/api/{client,errors,index}.ts`, `src/types/api/{http,notifications}.ts`, `src/lib/{config,notifications}.ts`, `src/features/projects/services/projects.ts`, `src/app/{layout,AppProviders,MainScreenLayout,page}.tsx`, `src/app/main-screen-layout.css`.
+  - *Референс `EqSiteCMS_WSL` (`/srv/eqSiteCMS/services/{backend,frontend}` через `wsl.exe -d EqSiteCMS_WSL --cd / -- ...`):* `backend/.env.example`, `backend/pyproject.toml`, `backend/src/{main,settings}.py`, `backend/src/api/auth.py`, `backend/src/core/services/auth.py`, `backend/src/utils/security.py`, `backend/src/core/schemas/auth.py`, `backend/src/core/exceptions/auth.py`, `backend/src/core/protocols/security.py`, `backend/src/core/middleware/cors.py`, `backend/src/depends/{services,utils}.py` (проверено: `token_repository` не используется); `frontend/src/api/{auth,client,user}.ts`, `frontend/src/contexts/UserContext.tsx`, `frontend/src/hooks/useAuthGuard.ts`, `frontend/src/app/{layout,page}.tsx`, `frontend/src/app/(open)/login/page.tsx`, `frontend/src/app/(protected)/layout.tsx`, `frontend/src/types/api/{auth,login}.ts`.
+- **Ключевые решения и отличия от `EqSiteCMS_WSL`:**
+  - *Один преподаватель, только пароль и режим отключения:* без поля `username`/логина и без `/auth/register`. `TEACHER_PASSWORD_HASH` в `services/backend/.env` (в одинарных кавычках `'...'` из-за `$`); отсутствие переменной, пустая или пробельная строка полностью отключают защиту (`is_enabled=False`, `SECRET_KEY` не требуется). При включённой защите — fail-fast валидация формата хеша (без утечки значения), непустого `SECRET_KEY` (в `production` запрещены слабые заглушки) и `JWT_ALGORITHM == "HS256"`.
+  - *Хеширование паролей под Python `3.15.3`:* вместо неподдерживаемого `passlib==1.7.4` — stdlib `hashlib.pbkdf2_hmac` + `hmac.compare_digest` в формате `pbkdf2-sha256` (`$pbkdf2-sha256$<rounds>$<ab64_salt>$<ab64_digest>`), полностью совместимом с `EqSiteCMS_WSL` (`600_000` раундов для новых хешей, проверка любого валидного числа раундов).
+  - *Stateless JWT без БД/Redis:* `pyjwt>=2.10.1` (`HS256`, `sub="teacher"`, `exp`, `token_type="access"|"refresh"`), TTL по умолчанию `15` мин / `7` дней. Таблицы и миграции Alembic не добавляются.
+  - *Маршруты без префикса `/api` и единый контракт:* `GET /auth/status` (`{"enabled", "authenticated"}`, вместо `/api/auth/me`), `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` (`200 {"status": "ok"}` вместо `204` в референсе). При отсутствии `refresh_token` в `/auth/refresh` возвращается `401 {"detail": "..."}` через `UnauthorizedError(AppError)` (а не `401 {"status": "denied"}`). Заголовок `WWW-Authenticate: Bearer` не добавляется; все `/auth/*` и `401` отдают `Cache-Control: no-store`.
+  - *Cookie и `Secure`:* `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age`; `Secure` вычисляется динамически на запросе (`AUTH_COOKIE_SECURE` или `not settings.debug`), а не на этапе импорта модуля; legacy-cookie `/api/auth/refresh` не удаляется.
+  - *Защита маршрутов и CORS:* FastAPI-зависимость `require_teacher_access` в `depends/auth.py` (подключена к `api/projects.py` через `dependencies=[Depends(require_teacher_access)]`), публичными остаются `/health`, `/auth/*`, `/docs`, `/redoc`, `/openapi.json`, `OPTIONS`. `CORSMiddleware` переключается на `allow_credentials=True` (без `SplitCORSMiddleware`) с запретом `"*"` в `CORS_ORIGINS`. Секция `environment:` в `.docker-compose/docker-compose.backend.yml` не добавляется.
+  - *Контракт ошибок OpenAPI:* расширен кодом `401` (`{"detail": "<string>"}`) для `POST /auth/login`, `POST /auth/refresh`, `GET /projects`, `GET /projects/{project_name}`; `422` и traceback отсутствуют при любом `DEBUG`; внутренняя проекция `AuthTokenPair` размещена в `core/schemas/projections/auth.py` (реэкспорт из `core.schemas`), не попадает в OpenAPI.
+  - *Frontend под правила `frontend/SKILL.md`:* без `src/contexts/` (провайдер `AuthProvider` и `useAuth` в `src/features/auth/hooks/useAuth.tsx`), без Tailwind (Ant Design + CSS), строго 4 каталога в `src/features/auth/{app,ui,hooks,services}`, Zod `satisfies z.ZodType<Dto>`, `credentials: "include"` + single-flight `attemptAuthRefresh()` в `src/api/client.ts` с мостом `src/lib/authEvents.ts` (без `window.location.href`). Страница `/login` (`src/app/login/page.tsx`) без `MainScreenLayout`; кнопка выхода `IconButton` (tooltip «Выйти») в `.main-screen__actions-slot` (опциональный проп `actions` в `MainScreenLayout.tsx`) только при `enabled === true`. `AppProviders.tsx` и `page.tsx` не меняются.
+- **Созданные артефакты (строго в write scope):**
+  - `openspec/changes/005-teacher-access-system/.openspec.yaml`
+  - `openspec/changes/005-teacher-access-system/proposal.md`
+  - `openspec/changes/005-teacher-access-system/design.md`
+  - `openspec/changes/005-teacher-access-system/tasks.md`
+  - `openspec/changes/005-teacher-access-system/specs/teacher-auth-backend/spec.md`
+  - `openspec/changes/005-teacher-access-system/specs/teacher-auth-frontend/spec.md`
+  - `openspec/changes/005-teacher-access-system/specs/projects-read/spec.md`
+- **Команды и результаты валидации OpenSpec:**
+  - `openspec list --json` → exit `0` (`root.path = /srv/TeachLoom`).
+  - `openspec new change "005-teacher-access-system"` → exit `0`.
+  - `openspec list --specs` → exit `0` (`projects-read`).
+  - Первый прогон `openspec validate 005-teacher-access-system --strict` → exit `1` (warning: длина описания `MODIFIED "Границы доступа и ошибки"` > 500 символов).
+  - После сокращения формулировки до <500 символов (с сохранением исходного текста и смысла):
+    - `openspec status --change "005-teacher-access-system"` → exit `0` (`4/4 artifacts complete`).
+    - `openspec validate 005-teacher-access-system --strict` → exit `0` (`Change '005-teacher-access-system' is valid`).
+- **Критерии проверки для будущей реализации:**
+  - *Backend unit/coverage:* `make format`, `make lint`, `make test` (изолированные unit/in-process без сети/БД/реального `.env`, coverage `>=90%` всего `src`), `cd services/backend && uv run basedpyright` — все exit `0`. Проверить `test_model_descriptions.py`, `test_runtime_units.py`, чтение `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` из временного `.env`, запрет `*` в `CORS_ORIGINS`, отсутствие `422` и `AuthTokenPair` в OpenAPI.
+  - *Backend smoke:* `make be-build && make be`; проверить оба режима (disabled и enabled) через `curl` с cookie-jar (`GET /health`, `GET /auth/status`, `GET /projects` → `401`, `POST /auth/login` → `200`, `GET /projects` → `200`, `POST /auth/refresh` → `200`, `POST /auth/logout` → `200`, `GET /projects` → `401`) без вывода секретов.
+  - *Frontend unit/build/E2E:* `cd services/frontend && npm run lint && npm run typecheck && npm test && npm run build` — все exit `0`; пересборка `make fe-build && make fe`, проверка `port frontend-service 3400`, `npm run test:e2e` (сценарии disabled и enabled).
+- **Риски и открытые вопросы:**
+  - Блокирующих открытых вопросов к пользователю нет; принятые допущения зафиксированы в `design.md`.
+  - Основные риски: интерполяция `$` в `.env` при записи хеша без одинарных кавычек (смягчено документацией и fail-fast валидацией), `Secure`-cookie на не-localhost HTTP при `DEBUG=false` (смягчено `AUTH_COOKIE_SECURE`), stateless `logout` без revoke-списка (короткий TTL `15` мин), публичный Swagger/OpenAPI (при необходимости закрыть через reverse proxy).
+- **Предлагаемые write scope и порядок реализации (handoff backend — ПОСЛЕ разрешения пользователя):**
+  - *Этап A — Backend (можно выполнять сразу после одобрения плана):* `services/backend/pyproject.toml`, `services/backend/uv.lock`, `services/backend/.env.example`, `services/backend/src/settings.py`, `services/backend/src/main.py`, `services/backend/src/core/exceptions/{__init__,base}.py`, `services/backend/src/core/protocols/utils/{__init__,security_protocol}.py`, `services/backend/src/core/schemas/__init__.py`, `services/backend/src/core/schemas/api/{__init__,auth}.py`, `services/backend/src/core/schemas/projections/{__init__,auth}.py`, `services/backend/src/core/services/{__init__,auth_service}.py`, `services/backend/src/utils/security.py`, `services/backend/src/depends/{utils,services,auth}.py`, `services/backend/src/api/{responses,auth,projects}.py`, `services/backend/tests/**`, `docs/instructions/backend.md`, `docs/CHANGELOG.md` (секция «Не выпущено»), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы 1–3), секция `## Backend` этого brief.
+  - *Этап B — Frontend (строго ПОСЛЕ завершения `004_frontend`):* `services/frontend/src/types/api/{auth,http}.ts`, `services/frontend/src/lib/authEvents.ts`, `services/frontend/src/api/{client,client.test,index}.ts`, `services/frontend/src/features/auth/{app,ui,hooks,services}/**`, `services/frontend/src/app/{layout,MainScreenLayout,MainScreenLayout.test}.tsx`, `services/frontend/src/app/login/page.tsx`, `services/frontend/e2e/smoke.spec.ts`, `docs/instructions/frontend.md`, `docs/CHANGELOG.md` (секция «Не выпущено»), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы 4–5), секция `## Backend` этого brief.
+- **Статус:** `READY_FOR_USER_REVIEW`. Согласно явной точке остановки, реализация backend не запускается; передано `router` для отчёта пользователю.
+
+### Проход 2 — 2026-12-18
+- **Основание:** команда пользователя «Приступай к реализации. И в корневом Makefile давай сделаем команду для генерации хеша по паролю» (см. `## Router` → Проход 3) и завершение задачи `004_frontend` (`HEAD 8a0c22877dcf9208967a45884e6c0b7aa81e86cd`).
+- **Прочитано и проверено (только чтение, `.env` не читался):**
+  - `AGENTS.md`, `.agents/skills/project-pipeline/SKILL.md`, `agents/planner.md`, `.agents/skills/openspec-update-change/SKILL.md`, `openspec/config.yaml`, `docs/tasks/005_teacher_access_system.md`, `docs/briefs/005_teacher_access_system.md`.
+  - `Makefile`, `services/backend/Makefile`, `services/backend/pyproject.toml`, `services/backend/src/utils/__init__.py`, `docs/instructions/makefile.md`, `docs/instructions/backend.md`.
+  - Актуальные main specs `openspec/specs/{frontend-navigation,projects-ui,table-view-layout,projects-read}/spec.md`.
+  - Файлы `8a0c228`: `services/frontend/src/app/{MainScreenLayout,MainScreenLayout.test,layout,AppProviders}.tsx`, `services/frontend/src/app/main-screen-layout.css`, `services/frontend/e2e/smoke.spec.ts`, `services/frontend/src/ui/{index,IconButton}.ts*`, `services/frontend/src/types/ui/primitives.ts`, `services/frontend/src/api/{client,index}.ts`, `services/frontend/src/types/api/http.ts`.
+  - Все файлы `openspec/changes/005-teacher-access-system/`.
+- **Решение по команде генерации хеша в корневом `Makefile`:**
+  - Выбрано имя **`be-hash-password`** (по конвенции префикса `be-` в корневом `Makefile`: `be-build`, `be-migrate`, `be`, `be-attach`); добавляется в `.PHONY` и секцию `# =====BACKEND=====`. `services/backend/Makefile` и `.docker-compose/docker-compose.backend.yml` остаются без изменений.
+  - Проверено, что `PYTHONPATH=src uv run --directory services/backend --no-sync python -c ...` переключает cwd в `services/backend` до запуска Python (подключает `services/backend/src`), не запускает сетевой sync при наличии `.venv` и не читает `services/backend/.env` (так как `utils.security` не импортирует `settings`).
+  - Контракт: префикс `@` (без эха рецепта), интерактивный ввод без отображения через `getpass('Пароль: ')` (без аргументов CLI и истории shell), проверка непустоты строго через `if not pwd` (пробелы не обрезаются, т.к. допустимы в `TeacherLoginRequest(min_length=1)` → ошибка в `stderr` и `exit != 0` без вывода пароля), вывод в `stdout` строки `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` в одинарных кавычках (защита `$` от интерполяции в `.env`). Непокрытый блок `if __name__ == "__main__"` в `services/backend/src/utils/security.py` не добавляется.
+- **Сверка с `HEAD 8a0c228` (`004_frontend`) и `openspec/specs/**`:**
+  - `MainScreenLayout.tsx` (слот `.main-screen__actions-slot` с `data-testid="main-screen-actions-slot"`), `AppProviders.tsx`, `IconButton.tsx` (`tooltip` + `icon`), `api/client.ts`, `types/api/http.ts` и `openspec/specs/projects-read/spec.md` полностью совместимы с планом `005-teacher-access-system`.
+  - Внесены два мелких уточнения:
+    1. В `design.md` и `tasks.md` (п. 4.3) явно указано, что в `services/frontend/src/app/layout.tsx` `<MainScreenLayout>{children}</MainScreenLayout>` **заменяется** на `<AuthProvider><AuthGate>{children}</AuthGate></AuthProvider>` внутри `<AppProviders>` (во избежание дублирования `MainScreenLayout`).
+    2. В `design.md` и `tasks.md` (п. 5.2) отмечено, что существующий тест `services/frontend/e2e/smoke.spec.ts` вызывает `request.get(${API_BASE_URL}/projects)` напрямую, поэтому его нужно адаптировать с учётом `GET /auth/status` и авторизации при `enabled: true`.
+  - Снята пометка блокировки со стороны `004_frontend`; Этап B (Frontend) по-прежнему выполняется после Этапа A (Backend) для проверки E2E против живого backend.
+- **Обновлённые файлы (строго в write scope):**
+  - `openspec/changes/005-teacher-access-system/proposal.md`
+  - `openspec/changes/005-teacher-access-system/design.md`
+  - `openspec/changes/005-teacher-access-system/specs/teacher-auth-backend/spec.md`
+  - `openspec/changes/005-teacher-access-system/tasks.md` (добавлен п. 3.3 про `be-hash-password`, прежние 3.3–3.4 → 3.4–3.5; всего 16 задач)
+  - `docs/briefs/005_teacher_access_system.md` (только `## Planner` → Проход 2)
+- **Команды и exit code:**
+  - `uv --version` → exit `0` (`uv 0.13.17`)
+  - `PYTHONPATH=src uv run --directory services/backend --no-sync python -c "import sys; print(sys.path[:3]); import utils; print(utils.__file__)"` → exit `0` (`/srv/TeachLoom/services/backend/src` в `sys.path`, импорт `utils` успешен, `.env` не читался)
+  - `openspec list --json` → exit `0` (`root.path = /srv/TeachLoom`)
+  - `openspec status --change "005-teacher-access-system"` → exit `0` (`4/4 artifacts complete`)
+  - `openspec validate 005-teacher-access-system --strict` → exit `0` (`Change '005-teacher-access-system' is valid`)
+- **Обновлённый write scope для `backend`:**
+  - *Этап A — Backend + корневой `Makefile` (выполнять первым):* `Makefile` (**только** добавление `.PHONY`-цели `be-hash-password`), `services/backend/pyproject.toml`, `services/backend/uv.lock`, `services/backend/.env.example`, `services/backend/src/settings.py`, `services/backend/src/main.py`, `services/backend/src/core/exceptions/{__init__,base}.py`, `services/backend/src/core/protocols/utils/{__init__,security_protocol}.py`, `services/backend/src/core/schemas/__init__.py`, `services/backend/src/core/schemas/api/{__init__,auth}.py`, `services/backend/src/core/schemas/projections/{__init__,auth}.py`, `services/backend/src/core/services/{__init__,auth_service}.py`, `services/backend/src/utils/security.py`, `services/backend/src/depends/{utils,services,auth}.py`, `services/backend/src/api/{responses,auth,projects}.py`, `services/backend/tests/**`, `docs/instructions/makefile.md`, `docs/instructions/backend.md`, `docs/CHANGELOG.md` (секция «Не выпущено»), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы 1–3), секция `## Backend` этого brief. (`services/backend/Makefile` и `.docker-compose/docker-compose.backend.yml` — **не изменять**.)
+  - *Этап B — Frontend (после Этапа A):* `services/frontend/src/types/api/{auth,http}.ts`, `services/frontend/src/lib/authEvents.ts`, `services/frontend/src/api/{client,client.test,index}.ts`, `services/frontend/src/features/auth/{app,ui,hooks,services}/**`, `services/frontend/src/app/{layout,MainScreenLayout,MainScreenLayout.test}.tsx`, `services/frontend/src/app/login/page.tsx`, `services/frontend/e2e/smoke.spec.ts`, `docs/instructions/frontend.md`, `docs/CHANGELOG.md` (секция «Не выпущено»), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы 4–5), секция `## Backend` этого brief.
+- **Статус:** `READY_FOR_BACKEND`. Блокирующих вопросов нет; change актуален и валиден, можно переходить к реализации Этапа A.
+
+### Проход 3 — 2026-12-18
+- **Основание:** возврат из `router` (Проход 7) по вердикту `quality_gate` (Проход 1) `FAIL` — блокирующий дефект **`D-1` (High)**: нарушение границ импортов слоёв (`services/frontend/src/features/auth/ui/AuthGate.tsx:7` импортирует `MainScreenLayout` напрямую из `@/app/MainScreenLayout`, первопричина также отражена в `design.md:155,160`).
+- **Прочитано и проверено (собственная проверка, только чтение, `.env` не читался):**
+  - `AGENTS.md`, `.agents/skills/project-pipeline/SKILL.md`, `agents/planner.md`, `.agents/skills/frontend/SKILL.md`.
+  - `docs/briefs/005_teacher_access_system.md` (`## Router` → Проход 7, `## Planner` → Проход 2, `## Quality_gate` → Проход 1).
+  - `openspec/changes/005-teacher-access-system/{design,tasks}.md` и поиск по всему каталогу change `005-teacher-access-system` (`MainScreenLayout|AuthGate|layout\.tsx|@/app|resolveAuthErrorMessage`).
+  - `services/frontend/src/app/MainScreenLayout.tsx` (подтверждено: строка 1 — `"use client";`, сигнатура `{ children: ReactNode; actions?: ReactNode }`), `services/frontend/src/app/layout.tsx` (Server Component, рендерит `<AuthProvider><AuthGate>{children}</AuthGate></AuthProvider>`), `services/frontend/src/features/auth/ui/AuthGate.tsx` (подтверждён импорт `@/app/MainScreenLayout` на строке 7).
+  - *Зафиксировано из отчёта коллег (не перепроверялось):* прочие проверки `quality_gate` (Проход 1) по Этапу A/B и статус контейнеров.
+- **Принятое решение (минимальный патч под `D-1`):**
+  - В `openspec/changes/005-teacher-access-system/design.md` (раздел 9, строки 151–155 и 160) уточнён контракт без введения новых файлов-обёрток:
+    - `AuthGate` принимает компонент оболочки через проп `Layout: ComponentType<{ actions?: ReactNode; children: ReactNode }>` (без импорта `@/app` внутри `src/features/auth/`); в состоянии `authenticated` вне `/login` рендерит `<Layout actions={enabled ? <LogoutButton /> : undefined}>{children}</Layout>` (в `loading` и `unauthenticated` на `/login` — без `Layout`).
+    - `src/app/layout.tsx` импортирует `MainScreenLayout` локально и рендерит `<AuthProvider><AuthGate Layout={MainScreenLayout}>{children}</AuthGate></AuthProvider>` внутри `<AppProviders>`. Передача ссылки на `MainScreenLayout` из Server Component `layout.tsx` в Client Component `AuthGate` валидна в Next.js App Router, так как `MainScreenLayout` — Client Component (`"use client"`).
+  - `proposal.md` и `specs/**` не затрагиваются (не содержат прямого импорта `MainScreenLayout` внутри `AuthGate`).
+  - Неблокирующее наблюдение `N-2` (`resolveAuthErrorMessage` в `LoginScreen.tsx:7`): в `design.md` и остальных артефактах `005-teacher-access-system` этот символ не упоминается; правка `design.md` оставлена строго минимальной под `D-1`.
+  - В `openspec/changes/005-teacher-access-system/tasks.md` уточнён пункт `4.3` (`Layout`-проп в `AuthGate` без импорта `@/app`, передача `Layout={MainScreenLayout}` в `src/app/layout.tsx`), а чекбоксы `4.3` и `5.3` возвращены в `[ ]` для повторного выполнения и отметки `backend` (пункты `1.1`–`4.2` и `5.1`–`5.2` не изменялись).
+- **Обновлённые файлы (строго в write scope):**
+  - `openspec/changes/005-teacher-access-system/design.md`
+  - `openspec/changes/005-teacher-access-system/tasks.md`
+  - `docs/briefs/005_teacher_access_system.md` (только секция `## Planner` → Проход 3)
+- **Команды и exit code:**
+  - `openspec status --change "005-teacher-access-system"` → exit `0` (`4/4 artifacts complete`: `proposal`, `specs`, `design`, `tasks`).
+  - `openspec validate 005-teacher-access-system --strict` → exit `0` (`Change '005-teacher-access-system' is valid`).
+  - `npm`/`make`/`docker` не запускались (в соответствии с запретом).
+- **Риски:** новых рисков нет; при реализации `backend` нужно обновить `AuthGate.test.tsx` (передать проп `Layout`, при необходимости mock/stub-компонент) и убедиться, что `next build` без ошибок принимает передачу Client Component `MainScreenLayout` из Server Component `layout.tsx`.
+- **Точечный write scope и критерии приёмки для `backend` (Этап B, Проход 3):**
+  - *Write scope:* `services/frontend/src/features/auth/ui/{AuthGate.tsx,AuthGate.test.tsx}`, `services/frontend/src/app/layout.tsx`, (опционально для `N-2`, если разрешит router: `services/frontend/src/features/auth/hooks/useAuth.tsx`, `services/frontend/src/features/auth/ui/LoginScreen.tsx`), `openspec/changes/005-teacher-access-system/tasks.md` (чекбоксы `4.3`, `5.3`), секция `## Backend` этого brief.
+  - *Критерии приёмки:* `rg -n "@/app" services/frontend/src/features/ --glob '!**/*.test.*'` не возвращает совпадений; в `services/frontend` пройдены `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (exit `0`); пересобран и перезапущен контейнер (`make fe-build && make fe`) и проверен порт `3400`; пройден `npm run test:e2e` (exit `0`).
+- **Handoff:** `READY_FOR_BACKEND` — change валиден, блокирующих вопросов нет; передать в `backend` (Этап B, Проход 3) на устранение `D-1`, затем повторить `quality_gate` (Проход 2).
+
+## Backend
+### Проход 1 — 2026-12-18
+- **Этап и область:** Этап A (Backend + корневой `Makefile`), выполнены пункты `1.1`–`3.5` из `openspec/changes/005-teacher-access-system/tasks.md` в точном соответствии с `design.md`, `specs/teacher-auth-backend/spec.md`, `specs/projects-read/spec.md` и контрактом пайплайна.
+- **Изменённые и добавленные файлы (строго в write scope):**
+  - `Makefile` — добавлена `.PHONY`-цель `be-hash-password` в секцию `# =====BACKEND=====` (`@PYTHONPATH=src uv run --directory $(SERVICES_DIR)/backend --no-sync python -c ...`, `getpass('Пароль: ')`, `if not pwd` → ошибка в `stderr`, вывод `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` в одинарных кавычках).
+  - `services/backend/pyproject.toml`, `services/backend/uv.lock` — добавлена зависимость `pyjwt>=2.10.1` (установлена `2.15.1`, без `passlib` и C-расширений).
+  - `services/backend/src/core/protocols/utils/{security_protocol,__init__}.py` — добавлен и реэкспортирован `SecurityProtocol`.
+  - `services/backend/src/utils/security.py` — `hash_password` (`pbkdf2-sha256`, `600_000` раундов, 16-байтная соль, ab64), `verify_password` (`hmac.compare_digest`, совместим с `passlib`), `is_valid_password_hash`, `JwtSecurity` (`HS256`, обязательные `exp`/`sub`/`token_type`, выброс `ValueError` при `jwt.InvalidTokenError`); без `if __name__ == "__main__"` и без импорта `settings`.
+  - `services/backend/src/settings.py`, `services/backend/.env.example` — добавлены `AuthSettings` и экземпляр `auth_settings` (`TEACHER_PASSWORD_HASH`, `SECRET_KEY` через `SecretStr`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRES_IN_MINUTES`, `REFRESH_TOKEN_EXPIRES_IN_DAYS`, `AUTH_COOKIE_SECURE`, `ENVIRONMENT`), нормализация пустого/пробельного хеша и `AUTH_COOKIE_SECURE=""` в `None`, свойство `is_enabled`, fail-fast валидация при включённой защите (без утечки хеша/секрета, запрет слабых ключей в `production`), запрет wildcard `*` в `Settings.cors_origins`; задокументированы переменные в `.env.example` с предупреждением об одинарных кавычках вокруг `TEACHER_PASSWORD_HASH`.
+  - `services/backend/src/core/exceptions/{base,__init__}.py` — добавлен `UnauthorizedError(AppError)`.
+  - `services/backend/src/core/schemas/api/{auth,__init__}.py`, `services/backend/src/core/schemas/projections/{auth,__init__}.py`, `services/backend/src/core/schemas/__init__.py` — `TeacherLoginRequest`, `AuthStatusResponse`, `AuthActionResponse` и внутренняя проекция `AuthTokenPair` (все наследники `BaseSchema`, русские docstring, `Field(default=..., description="...")`, `AuthTokenPair` не попадает в OpenAPI).
+  - `services/backend/src/core/services/{auth_service,__init__}.py` — `AuthService` (`get_status`, `verify_access`, `login`, `refresh`; импорты только `core.exceptions`, `core.protocols.utils`, `core.schemas`, `core.schemas.api`).
+  - `services/backend/src/depends/{utils,services,auth}.py` — `get_security`, `get_auth_service`, `require_teacher_access` (без модульных алиасов `Annotated[..., Depends(...)]`).
+  - `services/backend/src/api/{responses,auth,projects}.py`, `services/backend/src/main.py` — `ERROR_CONTENT`/`UNAUTHORIZED_RESPONSE` без импорта `main`, маршруты `GET /auth/status`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age`, динамический `Secure`, `Cache-Control: no-store`), защита `/projects` через `dependencies=[Depends(require_teacher_access)]` и `responses=UNAUTHORIZED_RESPONSE`, обработчик `UnauthorizedError` (`401 {"detail": "..."}` + `Cache-Control: no-store`), `allow_credentials=True` в `CORSMiddleware`.
+  - Тесты: добавлены `services/backend/tests/unit/{test_security,test_auth_settings,test_auth_service}.py`, `services/backend/tests/api/test_auth.py`; обновлены `services/backend/tests/api/{test_errors,test_health,test_projects}.py`.
+  - Документация и changelog: `docs/instructions/makefile.md`, `docs/instructions/backend.md`, `docs/CHANGELOG.md` (только секция `## Не выпущено`, все прежние записи сохранены).
+  - `openspec/changes/005-teacher-access-system/tasks.md` — отмечены `[x]` только пункты `1.1`–`3.5` (`4–5` оставлены `[ ]`).
+- **Сохранность baseline и защищённых файлов:**
+  - Исходный dirty diff (`.gitignore`, `README.md`) и внешние/untracked файлы (`003-*`, `006-*`, `openspec/specs/**`, `proposal.md`, `design.md`, `specs/**`, `services/frontend/**`) не изменялись.
+  - Контрольные суммы совпадают с baseline:
+    - `services/backend/Makefile`: `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594`
+    - `.gitignore`: `ed194fd0eb333339e1a970d515e587c99e720f343d9e11e31027c86789cf8ee5`
+    - `README.md`: `de74d61719ed4e2ec5d08b91a7c401410e33d78293c4dabed579e2894c5d8350`
+    - `services/backend/.env`: `3d4a9ad62df46b2194fca509893a58187d339ae0b682fc61cf323e331e8e34ae` (не читался и не изменялся)
+    - `.docker-compose/docker-compose.backend.yml`: `8b733bc1ba9f6975ca68d52e419f9ec005e94c7db0cc6de6874801b0d71c2413` (секции `environment:` нет).
+- **Команды проверки и exit code:**
+  - `cd services/backend && uv add "pyjwt>=2.10.1" && uv sync --locked && uv run python -c "import jwt; print(jwt.__version__)"` → exit `0` (`pyjwt==2.15.1`).
+  - `make format` → exit `0` (`ruff check --fix`, `ruff format`, `check-format-excludes.sh`).
+  - `make lint` → exit `0` (`mypy src tests`: 55 files, 0 issues; `flake8 src tests`: 0 issues).
+  - `make test` → exit `0` (`99 passed in 1.24s`, 0 warnings; coverage `src`: `98.41%`, порог `90%`).
+  - `cd services/backend && uv run basedpyright` → exit `0` (`0 errors, 0 warnings, 0 notes`).
+  - Проверка `make be-hash-password` через Python PTY (с контролирующим TTY):
+    - непустой пароль (с пробелами по краям): exit `0`, пароль не эхоируется, приглашение `Пароль:` не попадает в `stdout`, формат `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$600000$...'` в одинарных кавычках, `verify_password` возвращает `True` (и `False` после `.strip()`).
+    - пустой пароль (`""`): exit `2` (`sys.exit` из Python), `stdout` пустой, сообщение об ошибке выведено без пароля и хеша.
+  - Архитектурная проверка (`rg`): отсутствуют прямые импорты `core.protocols.utils.<module>`, `if __name__ == "__main__"` в `utils/security.py`, секция `environment:` в `docker-compose.backend.yml`, импорты `fastapi`/`settings`/`utils`/`repositories` в `AuthService`, зависимости `ProjectsService` от `AuthService` и модульные алиасы `Annotated[..., Depends(...)]`.
+- **Smoke-проверка (2026-12-18):**
+  - Пересборка и перезапуск: `make be-build && make be` → exit `0`; `docker compose -p teachloom-backend -f .docker-compose/docker-compose.backend.yml --env-file services/backend/.env port backend-service 8000` → `0.0.0.0:8400`, статус `Up (healthy)`.
+  - Режим disabled (`http://127.0.0.1:8400`, штатный `teachloom-backend-service`): `GET /health` → `200 {"status":"ok"}`, `GET /auth/status` → `200 {"enabled":false,"authenticated":true}`, `GET /projects` → `200`.
+  - Режим enabled (временный изолированный контейнер `docker run -d --rm -p 127.0.0.1::8000` из `teachloom-backend:latest`, порт `32768`, временный `.env` в `/tmp` с `ENVIRONMENT=production`, `DEBUG=false`, `AUTH_COOKIE_SECURE=false` и `TEACHER_PASSWORD_HASH` в одинарных кавычках, временный cookie-jar):
+    - `GET /health` → `200 {"status":"ok"}`
+    - `GET /auth/status` (без cookie) → `200 {"enabled":true,"authenticated":false}`
+    - `GET /projects` (без cookie) → `401 {"detail":"Требуется авторизация"}`
+    - `POST /auth/login` (пустой пароль) → `400 {"detail":"Проверьте параметры запроса"}`
+    - `POST /auth/login` (неверный пароль) → `401 {"detail":"Неверный пароль"}`
+    - `POST /auth/login` (верный пароль) → `200 {"status":"ok"}`
+    - `GET /auth/status` (с cookie) → `200 {"enabled":true,"authenticated":true}`
+    - `GET /projects` (с cookie) → `200 []`
+    - `POST /auth/refresh` → `200 {"status":"ok"}`
+    - `GET /projects` (после refresh) → `200 []`
+    - `POST /auth/logout` → `200 {"status":"ok"}`
+    - `GET /projects` (после logout) → `401 {"detail":"Требуется авторизация"}`
+  - Временный контейнер остановлен и удалён (`--rm`), временные файлы `/tmp/teachloom-auth-smoke.*` удалены; основной `teachloom-backend-service` остался `Up (healthy)` на `:8400` с исходным `services/backend/.env`.
+- **Ограничения / что не выполнялось:** `git commit`, `git tag`, bump версии, `openspec archive`, `sync main specs` и изменения frontend (Этап B, задачи `4–5`) не выполнялись.
+- **Handoff:** `READY_FOR_STAGE_B` — можно переходить к Этапу B (Frontend, задачи `4–5`) и последующему `quality_gate`.
+
+### Проход 2 — 2026-12-18
+- **Этап и область:** Этап B (Frontend, узкий профиль `agents/frontend.md`), выполнены пункты `4.1`–`5.3` из `openspec/changes/005-teacher-access-system/tasks.md` в точном соответствии с `design.md`, `specs/teacher-auth-frontend/spec.md` и `.agents/skills/frontend/SKILL.md`.
+- **Изменённые и добавленные файлы (строго в write scope):**
+  - `services/frontend/src/types/api/auth.ts` (новый) — только `export type`: `AuthStatusDto`, `AuthActionDto`, `TeacherLoginRequestDto`, `AuthPhase`, `AuthContextValue`.
+  - `services/frontend/src/types/api/http.ts` — добавлена опция `skipAuthRefresh?: boolean` в `ApiFetchOptions`.
+  - `services/frontend/src/lib/authEvents.ts` (новый) — `setUnauthorizedHandler`, `getUnauthorizedHandler`, `notifyUnauthorized` (без React/UI/API).
+  - `services/frontend/src/api/client.ts`, `services/frontend/src/api/index.ts` — добавлены `credentials: init.credentials ?? "include"`, single-flight `attemptAuthRefresh()` (`POST /auth/refresh`, реэкспортирована), однократный повтор исходного запроса при `401` (кроме `skipAuthRefresh: true` и `/auth/{login,refresh,logout,status}`), вызов `notifyUnauthorized()` и подавление toast-спама при отказе refresh.
+  - `services/frontend/src/api/client.test.ts` — добавлены тесты на `credentials: "include"` (через `vi.spyOn(globalThis, "fetch")`), конкурентные `401` → ровно один `POST /auth/refresh`, отказ refresh (`401` и сетевая ошибка), отсутствие авто-refresh на `/auth/*`, отсутствие цикла при повторном `401` и `skipAuthRefresh: true`, сброс single-flight.
+  - `services/frontend/src/features/auth/{app,ui,hooks,services}/**` (строго 4 каталога, без файлов в корне и без `src/contexts/`):
+    - `services/auth.ts`, `services/auth.test.ts` — Zod-схемы `AuthStatusSchema`, `AuthActionSchema` с `satisfies z.ZodType<Dto>`, `fetchAuthStatus`, `loginTeacher`, `refreshTeacherSession`, `logoutTeacher` (`skipAuthRefresh: true`, `notify: false`), `InvalidAuthResponseError`, `isAbortError`, `resolveAuthErrorMessage`.
+    - `hooks/useAuth.tsx`, `hooks/useAuth.test.tsx` — `AuthProvider`, `useAuth` (начальный `GET /auth/status`, однократный silent refresh при `enabled && !authenticated`, fail-closed при ошибке/невалидном ответе, подписка на `setUnauthorizedHandler`, методы `login`, `logout`, `retry`).
+    - `ui/LoginScreen.tsx`, `ui/login-screen.css`, `ui/LoginScreen.test.tsx` — полноэкранная форма Ant Design (без Tailwind), только поле `Input.Password` с `LockOutlined`, кнопка «Войти», inline `Alert type="error"` с `title` (без deprecated-пропов `antd@6`).
+    - `ui/AuthGate.tsx`, `ui/auth-gate.css`, `ui/AuthGate.test.tsx` — состояния `loading` (`Spin`), `error` (`Alert` + «Повторить»), `unauthenticated` и `authenticated`, редиректы строго через `useRouter().replace`, кнопка выхода `IconButton` с `LogoutOutlined` и `tooltip="Выйти"` только при `enabled === true`.
+    - `app/page.tsx` — `"use client"`, возвращает строго `<LoginScreen />`.
+  - `services/frontend/src/app/login/page.tsx` (новый) — тонкая CSR-обёртка, монтирующая `LoginPage` из `@/features/auth/app/page`.
+  - `services/frontend/src/app/MainScreenLayout.tsx`, `services/frontend/src/app/MainScreenLayout.test.tsx` — добавлен опциональный проп `actions?: ReactNode` внутри `.main-screen__actions-slot` (со снятием `aria-hidden` при наличии `actions`).
+  - `services/frontend/src/app/layout.tsx` — `<MainScreenLayout>{children}</MainScreenLayout>` заменён на `<AuthProvider><AuthGate>{children}</AuthGate></AuthProvider>` внутри `<AppProviders>` (без изменения `AppProviders.tsx` и `page.tsx`).
+  - `services/frontend/e2e/smoke.spec.ts` — существующий тест адаптирован под `GET /auth/status` (и авторизацию через `PLAYWRIGHT_TEACHER_PASSWORD` при `enabled: true`); добавлены сценарии при отключённой защите (прямой вход на `/` без кнопки выхода, редирект `/login` → `/`) и при включённой защите (изолирован через `page.route` с CORS/credentials-заголовками без изменения `services/backend/.env`: редирект `/` → `/login`, отсутствие запроса `GET /projects` и поля логина, ошибка «Неверный пароль», успешный вход, таблица проектов, кнопка «Выйти» и выход на `/login`).
+  - `docs/instructions/frontend.md` — добавлен раздел «Авторизация преподавателя» (`/login`, `credentials: "include"`, режим отключённой защиты, `CORS_ORIGINS`, `AUTH_COOKIE_SECURE`) и уточнение по E2E (`PLAYWRIGHT_TEACHER_PASSWORD`, `page.route`).
+  - `docs/CHANGELOG.md` — добавлена запись о frontend-части (Этап B) в верхнюю секцию `## Не выпущено` с сохранением записи Этапа A и всех прежних записей (`sha256`: `9b6008bec24cf14a0d5fbe193924b8f13dd2c13ea4fb966f1170a0f577dca7c4`).
+  - `openspec/changes/005-teacher-access-system/tasks.md` — отмечены `[x]` пункты `4.1`–`5.3` (пункты `1.1`–`3.5` остались `[x]`).
+- **Команды проверки и exit code:**
+  - `cd services/frontend && npx vitest run src/api/client.test.ts src/features/auth/ src/app/MainScreenLayout.test.tsx` (первый прогон) → exit `1` (`41 passed, 1 failed`: в MSW 3 `request.credentials` не отражает переданный `include`; проверка переведена на `vi.spyOn(globalThis, "fetch")`).
+  - `cd services/frontend && npm run lint && npm run typecheck && npm test && npm run build` → exit `0` (`eslint .` — 0 ошибок; `tsc --noEmit` — 0 ошибок; `vitest run` — `16 passed (16)`, `85 passed (85)`; `next build` — собраны `/`, `/_not-found`, `/login`).
+  - `cd /srv/TeachLoom && make fe-build && make fe && docker compose -f .docker-compose/docker-compose.frontend.yml -p teachloom-frontend port frontend-service 3400` → exit `0` (образ `teachloom-frontend:latest` пересобран, контейнер `teachloom-frontend-service` пересоздан и запущен, порт `0.0.0.0:3400`).
+  - `cd services/frontend && npm run test:e2e` (первый прогон) → exit `1` (`3 passed, 1 failed`: в Chromium `input[type="password"]` имеет ARIA-роль `textbox`; заменено на проверку `form input` и `input[type="password"]` count = 1).
+  - `cd services/frontend && npm run lint && npm run typecheck && npm run test:e2e` (второй прогон) → exit `1` (`3 passed, 1 failed`: strict mode violation на `getByRole("alert")` из-за `#__next-route-announcer__`; локатор сужен до `getByTestId("login-screen").getByRole("alert")`).
+  - `cd services/frontend && npm run lint && npm run typecheck && npm run test:e2e` (финальный прогон) → exit `0` (`4 passed (3.8s)`).
+  - Архитектурная проверка (`find`/`rg`): файлов в корне `src/features/auth/` нет, каталога `src/contexts/` нет, `window.location` и `bordered=` отсутствуют, в `src/types/api/auth.ts` нет `interface`/`enum`.
+- **Сохранность baseline (sha256 совпадают с зафиксированными до Прохода 2):**
+  - `Makefile`: `90a58342bce36f5c0a75eeaad66fcc6b67def219ce8406b3b543900064282615`
+  - `services/backend/Makefile`: `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594`
+  - `.gitignore`: `ed194fd0eb333339e1a970d515e587c99e720f343d9e11e31027c86789cf8ee5`
+  - `README.md`: `de74d61719ed4e2ec5d08b91a7c401410e33d78293c4dabed579e2894c5d8350`
+  - `services/backend/.env`: `3d4a9ad62df46b2194fca509893a58187d339ae0b682fc61cf323e331e8e34ae` (не читался и не изменялся)
+  - `.docker-compose/docker-compose.frontend.yml`: `e420aba3c17025bb73d2ce3b61f33187c80b46a436bce5c42062831d5b50c5af`
+  - `services/frontend/package.json`: `f6496d83a8688278bf1ab4bbc551a3a406ea4d5a11626603d7d66b26f54b0c29`
+  - `services/frontend/src/app/AppProviders.tsx`: `8e5263b0d6158dbf7ba3777ed5be929e7e6434b483eb6d9a8f8abd6565de1dd1`
+  - `services/frontend/src/app/page.tsx`: `ad50ec675a5c265e729ac112131af4ba90c08448153ce3e576b683cfd32853d9`
+  - `services/backend/**`, `services/frontend/src/features/projects/**`, `003-*`, `006-*`, `openspec/specs/**`, `proposal.md`, `design.md`, `specs/**` не изменялись.
+- **Ограничения / что не выполнялось:** `git commit`, `git tag`, создание ветки, release/bump, `openspec archive`, `sync main specs` не выполнялись; `services/backend/.env` не читался и не изменялся.
+- **Handoff:** `READY_FOR_GATE` — Этапы A и B задачи `005-teacher-access-system` завершены, результат готов к независимой проверке `quality_gate`.
+
+### Проход 3 — 2026-12-18
+- **Этап и область:** Этап B (Frontend, узкий профиль `agents/frontend.md`) — точечное исправление блокирующего дефекта **`D-1` (High)** из `quality_gate` Проход 1 по обновлённому контракту `design.md` (раздел 9, строки 151–155, 160) и `tasks.md` (`4.3`, `5.3`).
+- **Изменённые файлы (строго в write scope):**
+  - `services/frontend/src/features/auth/ui/AuthGate.tsx` — удалён прямой импорт `MainScreenLayout` из `@/app/MainScreenLayout`; добавлен проп `Layout: ComponentType<{ actions?: ReactNode; children: ReactNode }>` (вместе с `children: ReactNode`); в состоянии `authenticated` вне `/login` рендерится `<Layout actions={enabled ? <LogoutButton /> : undefined}>{children}</Layout>`.
+  - `services/frontend/src/app/layout.tsx` — добавлен локальный импорт `MainScreenLayout` из `"./MainScreenLayout"`; передача `<AuthProvider><AuthGate Layout={MainScreenLayout}>{children}</AuthGate></AuthProvider>` внутри `<AppProviders>` (`next build` без ошибок принял передачу Client Component `MainScreenLayout` из Server Component `layout.tsx`, клиентская обёртка `AuthShell.tsx` не потребовалась).
+  - `services/frontend/src/features/auth/ui/AuthGate.test.tsx` — добавлена тестовая обёртка `TestLayout` (`test-layout`, `test-layout-actions`, `test-layout-children`), передаётся пропом `Layout={TestLayout}` во всех тестах `AuthGate`; проверено отсутствие `Layout` в `loading`/`unauthenticated`, передача `children` в слот содержимого, пустой слот `actions` (без кнопки «Выйти») при `enabled: false` и передача кнопки «Выйти» в слот `actions` с вызовом `logout` при `enabled: true`.
+  - `openspec/changes/005-teacher-access-system/tasks.md` — возвращены `[x]` в пунктах `4.3` и `5.3` после фактического выполнения и проверок.
+- **Команды проверки и exit code:**
+  - `rg -n "@/app" services/frontend/src/features/ --glob '!**/*.test.*'` → exit `1` (0 совпадений; граница импортов соблюдена).
+  - `cd /srv/TeachLoom/services/frontend && npm run lint && npm run typecheck && npm test && npm run build` → exit `0` (`eslint .` — 0 ошибок; `tsc --noEmit` — 0 ошибок; `vitest run` — `16 passed (16)`, `85 passed (85)`; `next build` — собраны `/`, `/_not-found`, `/login`).
+  - `cd /srv/TeachLoom && make fe-build && make fe && docker compose -f .docker-compose/docker-compose.frontend.yml -p teachloom-frontend port frontend-service 3400` → exit `0` (образ `teachloom-frontend:latest` пересобран, контейнер `teachloom-frontend-service` пересоздан и запущен, порт `0.0.0.0:3400`).
+  - `cd /srv/TeachLoom/services/frontend && npm run test:e2e` → exit `0` (`4 passed (3.9s)`).
+  - `git status --porcelain=v1 -uall` → exit `0` (новых untracked-файлов и изменений вне write scope не появилось).
+- **Сохранность baseline и запреты:**
+  - Неблокирующие наблюдения `N-1` и `N-2` намеренно не затрагивались в соответствии с write scope handoff.
+  - `services/backend/**`, `Makefile`, `services/backend/Makefile`, `docs/CHANGELOG.md`, `docs/instructions/**`, `services/frontend/src/app/{AppProviders,MainScreenLayout,page}.tsx`, `services/frontend/src/features/auth/ui/LoginScreen.tsx`, `services/frontend/src/features/auth/hooks/useAuth.tsx`, `services/frontend/src/features/projects/**`, `design.md`, `proposal.md`, `specs/**`, `003-*`, `006-*` не изменялись.
+  - Проверены `sha256sum` защищённых файлов (без чтения содержимого `services/backend/.env`) — совпадают с зафиксированными после Прохода 2 (`Makefile`, `services/backend/Makefile`, `.gitignore`, `README.md`, `docs/CHANGELOG.md`, `services/backend/.env`, `.docker-compose/docker-compose.frontend.yml`, `services/frontend/package.json`, `services/frontend/src/app/AppProviders.tsx`, `services/frontend/src/app/page.tsx`).
+  - `git commit`, `git tag`, создание ветки, `openspec archive`, `sync main specs` не выполнялись.
+- **Риски:** не выявлены.
+- **Handoff:** `READY_FOR_GATE` — дефект `D-1` устранён, все обязательные проверки пройдены, контейнер пересобран и перезапущен; готово к повторному проходу `quality_gate` (Проход 2).
+
+## Quality_gate
+
+### Проход 1 — 2026-12-18
+
+- **Вердикт:** `FAIL` (Этап A — backend и корневой `Makefile` — принят без блокирующих дефектов; в Этапе B — frontend — выявлен 1 блокирующий дефект нарушения границ импортов слоёв).
+- **Область проверки:** независимая проверка всей задачи `005_teacher_access_system` (Этап A: backend + корневой `Makefile`, Этап B: frontend), OpenSpec change `005-teacher-access-system`, live smoke (disabled/enabled) и Playwright E2E.
+- **Проверка OpenSpec и `tasks.md`:**
+  - `openspec status --change "005-teacher-access-system"` → exit `0` (`4/4 artifacts complete`: proposal, specs, design, tasks).
+  - `openspec validate 005-teacher-access-system --strict` → exit `0` (`Change '005-teacher-access-system' is valid`).
+  - `rg -n "^\- \[ \]" openspec/changes/005-teacher-access-system/tasks.md` → все 16 пунктов отмечены `[x]`.
+- **Сверка baseline и контрольных сумм (`sha256sum`, до и после проверок — все совпали):**
+  - `HEAD`: `8a0c22877dcf9208967a45884e6c0b7aa81e86cd`
+  - `Makefile`: `90a58342bce36f5c0a75eeaad66fcc6b67def219ce8406b3b543900064282615`
+  - `services/backend/Makefile`: `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594`
+  - `.gitignore`: `ed194fd0eb333339e1a970d515e587c99e720f343d9e11e31027c86789cf8ee5`
+  - `README.md`: `de74d61719ed4e2ec5d08b91a7c401410e33d78293c4dabed579e2894c5d8350`
+  - `docs/CHANGELOG.md`: `9b6008bec24cf14a0d5fbe193924b8f13dd2c13ea4fb966f1170a0f577dca7c4`
+  - `services/backend/.env`: `3d4a9ad62df46b2194fca509893a58187d339ae0b682fc61cf323e331e8e34ae` (не читался и не изменялся)
+  - `services/frontend/package.json`: `f6496d83a8688278bf1ab4bbc551a3a406ea4d5a11626603d7d66b26f54b0c29`
+  - `services/frontend/src/app/AppProviders.tsx`: `8e5263b0d6158dbf7ba3777ed5be929e7e6434b483eb6d9a8f8abd6565de1dd1`
+  - `services/frontend/src/app/page.tsx`: `ad50ec675a5c265e729ac112131af4ba90c08448153ce3e576b683cfd32853d9`
+  - `.docker-compose/docker-compose.backend.yml`: `8b733bc1ba9f6975ca68d52e419f9ec005e94c7db0cc6de6874801b0d71c2413` (секции `environment:` нет)
+  - `.docker-compose/docker-compose.frontend.yml`: `e420aba3c17025bb73d2ce3b61f33187c80b46a436bce5c42062831d5b50c5af`
+  - После `make format`, `npm run build` и `npm run test:e2e` состав `git status --porcelain=v1 -uall` не изменился; сторонние файлы (`003-*`, `006_projects_access`, `openspec/changes/archive/**`, `openspec/specs/**`) не затронуты.
+- **Команды проверки и exit code (backend):**
+  - `cd services/backend && uv run ruff check . && uv run ruff format --check . && sh scripts/check-format-excludes.sh && uv run basedpyright` → exit `0` (`All checks passed!`, `55 files already formatted`, `0 errors, 0 warnings, 0 notes`).
+  - `make format` → exit `0` (`All checks passed!`, `55 files left unchanged`).
+  - `make lint` → exit `0` (`mypy`: `Success: no issues found in 55 source files`, `flake8`: 0 ошибок).
+  - `make test` → exit `0` (`99 passed in 1.29s`, покрытие всего `src`: `98.41%`, `694 stmts / 11 miss`, порог `>=90%` выполнен).
+  - PTY-проверка `make be-hash-password`:
+    - непустой пароль с пробелами по краям → exit `0`, эхо пароля на TTY отсутствует, пароль в `stdout` отсутствует, формат `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` в одинарных кавычках, `verify_password` принимает точный пароль и отклоняет `.strip()`.
+    - пустой пароль `""` → exit `2`, `stdout` пуст, `stderr` содержит сообщение об ошибке, без вывода пароля/хеша.
+  - Проверка архитектуры и импортов backend (`rg`): нарушений `from core.protocols.utils.<module>`, `from core.services.<module>`, `if __name__` в `utils/security.py`, зависимости `ProjectsService` от `AuthService` и модульных алиасов `Annotated[..., Depends(...)]` не найдено. `AuthTokenPair` размещён в `core/schemas/projections/auth.py` (реэкспорт из `core.schemas`) и отсутствует в OpenAPI. Эталонный вектор `passlib` (`29000` раундов) покрыт в `tests/unit/test_security.py`.
+- **Smoke-проверки backend (2026-12-18):**
+  - *Режим disabled (живой контейнер `teachloom-backend-service`, образ `teachloom-backend:latest` `sha256:32a898b7...`, адрес получен через `docker compose -p teachloom-backend -f .docker-compose/docker-compose.backend.yml port backend-service 8000` → `0.0.0.0:8400`, проверено на `http://127.0.0.1:8400`):*
+    - `GET /health` → `200 {"status": "ok"}`.
+    - `GET /auth/status` → `200 {"enabled": false, "authenticated": true}`, `Cache-Control: no-store`.
+    - `GET /projects` → `200` (список, `len=5`).
+    - `POST /auth/login` → `400 {"detail": "Авторизация по паролю отключена"}`.
+    - `POST /auth/refresh` → `400 {"detail": "Авторизация по паролю отключена"}`.
+    - `POST /auth/logout` → `200 {"status": "ok"}`.
+    - CORS (`Origin: http://localhost:3400`) → `Access-Control-Allow-Origin: http://localhost:3400`, `Access-Control-Allow-Credentials: true`.
+    - `GET /openapi.json` → `200`, `422` отсутствует, `AuthTokenPair` отсутствует; `401` документирован ровно на `POST /auth/login`, `POST /auth/refresh`, `GET /projects`, `GET /projects/{project_name}` (отсутствует на `GET /health`, `GET /auth/status`, `POST /auth/logout`).
+  - *Режим enabled (временный изолированный контейнер `teachloom-backend:latest` с временным `.env` в `/tmp` и эфемерным портом `127.0.0.1:0:8000`; контейнер и `/tmp/tl-qg-smoke-*` удалены после проверки):*
+    - `GET /health` → `200 {"status": "ok"}`.
+    - `GET /auth/status` (без cookie) → `200 {"enabled": true, "authenticated": false}`, `Cache-Control: no-store`.
+    - `GET /projects` (без cookie) → `401 {"detail": "Требуется авторизация"}`, `Cache-Control: no-store`, `WWW-Authenticate` отсутствует.
+    - `POST /auth/login` (пустой пароль) → `400 {"detail": "Проверьте параметры запроса"}`.
+    - `POST /auth/login` (неверный пароль) → `401 {"detail": "Неверный пароль"}`, `Cache-Control: no-store`, утечек пароля/хеша/секрета нет.
+    - `POST /auth/login` (верный пароль) → `200 {"status": "ok"}`, `Cache-Control: no-store`, установлены `access_token` и `refresh_token` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age`).
+    - `GET /auth/status` (с cookie) → `200 {"enabled": true, "authenticated": true}`.
+    - `GET /projects` (с cookie) → `200 []`.
+    - `POST /auth/refresh` → `200 {"status": "ok"}`, `Cache-Control: no-store`, выданы новые `access_token` и `refresh_token`.
+    - `POST /auth/logout` → `200 {"status": "ok"}`, `Cache-Control: no-store`.
+    - `GET /projects` и `POST /auth/refresh` после logout → `401 {"detail": "Требуется авторизация"}`.
+    - `GET /openapi.json` → `200`.
+- **Команды проверки и exit code (frontend):**
+  - `cd services/frontend && npm run lint && npm run typecheck && npm test && npm run build` → exit `0` (`eslint .`: 0 ошибок; `tsc --noEmit`: 0 ошибок; `vitest run`: `16 passed (16)`, `85 passed (85)`; `next build`: собраны `/`, `/_not-found`, `/login`).
+  - `docker compose -p teachloom-frontend -f .docker-compose/docker-compose.frontend.yml port frontend-service 3400` → exit `0` (`0.0.0.0:3400`); `docker inspect` подтвердил, что `teachloom-frontend-service` работает на актуальном образе `teachloom-frontend:latest` (`sha256:8f565532...`).
+  - `cd services/frontend && npm run test:e2e` → exit `0` (`4 passed (3.8s)`).
+  - Проверка структуры frontend: `src/features/auth/` содержит ровно 4 каталога (`app`, `hooks`, `services`, `ui`) без файлов в корне; `src/contexts/` отсутствует; `window.location` и `bordered=` отсутствуют; в `src/types/api/auth.ts` только `export type`; в `antd@6` `Alert` использует актуальный проп `title` (не deprecated `message`); `src/lib/authEvents.ts` не зависит от React/UI/API; общие слои `src/{api,hooks,lib,types,ui}` не импортируют `@/features` или `@/app`.
+- **Дефекты (блокирующие):**
+  1. **[D-1 | High | Владелец: `backend` (Этап B), при обновлении `design.md` — `planner`]** Нарушение границ импортов слоёв во frontend: продуктовый файл фичи импортирует модуль из `@/app`.
+     - **Файл / символ:** `services/frontend/src/features/auth/ui/AuthGate.tsx:7` (`import { MainScreenLayout } from "@/app/MainScreenLayout";`).
+     - **Наблюдаемое:** `AuthGate` напрямую импортирует и рендерит `MainScreenLayout` из слоя `src/app/` (при этом в `src/features/projects/` импорт `@/app` используется только в тесте `ProjectsScreen.test.tsx:5`). Первопричина также зафиксирована в `openspec/changes/005-teacher-access-system/design.md:155`, где прямо указано рендерить `<MainScreenLayout ...>` внутри `AuthGate`.
+     - **Ожидаемое:** фича `src/features/auth/` не импортирует `@/app` в продуктовом коде (`.agents/skills/frontend/SKILL.md`, `agents/quality_gate.md` п. 11). Например, передавать компонент оболочки пропом `Layout={MainScreenLayout}` из `src/app/layout.tsx` (поскольку `MainScreenLayout` — Client Component) или вынести тонкую клиентскую обёртку `src/app/AuthShell.tsx`, прокидывающую `renderShell` / `MainScreenLayout` в `AuthGate`; при необходимости синхронно уточнить формулировку в `design.md` (п. 9).
+     - **Способ проверки исправления:** `rg -n "@/app" services/frontend/src/features/ --glob '!**/*.test.*'` не возвращает совпадений; повторно пройдены `npm run lint && npm run typecheck && npm test && npm run build`, пересобран и перезапущен `teachloom-frontend-service` (`make fe-build && make fe`), пройден `npm run test:e2e`.
+- **Неблокирующие наблюдения (не вызывают `FAIL`):**
+  - **[N-1 | Pre-existing | Backend]** В `services/backend/src/settings.py:120` поле `cors_origins: list[str]` (не изменялось в задаче `005`) объявлено без `NoDecode`: в `pydantic-settings` 2.x при передаче `CORS_ORIGINS` в формате через запятую (как в `services/backend/.env.example:8`) через реальные переменные окружения (`EnvSettingsSource`) парсер пытается выполнить `json.loads` до `parse_cors_origins` и падает с `SettingsError` (в unit-тестах передаются kwargs, минуя `EnvSettingsSource`; в isolated smoke использован JSON-формат `CORS_ORIGINS=["http://localhost:3400"]`). Зафиксировано как pre-existing особенность baseline вне scope `005`.
+  - **[N-2 | Minor | Frontend]** `services/frontend/src/features/auth/ui/LoginScreen.tsx:7` импортирует `resolveAuthErrorMessage` напрямую из `../services/auth` (чистая функция, HTTP-вызова нет; в `features/projects/ui/` прямых импортов `../services` нет). Для единообразия цепочки `ui → hooks → services` рекомендуется при следующем проходе реэкспортировать `resolveAuthErrorMessage` из `../hooks/useAuth`.
+- **Не выполнялись:** архивирование change `005-teacher-access-system`, синхронизация `openspec/specs/`, `git commit`, `git tag`, создание ветки, release/bump и закрытие задачи.
+- **Handoff:** вернуть в `router` с вердиктом `FAIL` для устранения дефекта `D-1` (`backend` Этап B; при корректировке `design.md` — `planner`) и повторного прохода `quality_gate`.
+
+### Проход 2 — 2026-12-18
+
+- **Вердикт:** **`PASS`** (дефект `D-1` полностью устранён и подтверждён независимыми проверками; новых блокирующих дефектов не выявлено; Этап A принят в Проходе 1 и подтверждён неизменным; все обязательные проверки OpenSpec, frontend, живого контейнера, E2E и контрольных сумм пройдены).
+- **Область проверки и разделение фактов:**
+  - *Собственная независимая проверка (Проход 2):* устранение дефекта `D-1` (`design.md`, `tasks.md`, `AuthGate.tsx`, `AuthGate.test.tsx`, `layout.tsx`, `MainScreenLayout.tsx`), границы импортов и структура frontend, OpenSpec (`status`/`validate --strict`/чекбоксы), независимый прогон `lint`/`typecheck`/`test`/`build`, актуальность живого контейнера `teachloom-frontend-service` и образа `teachloom-frontend:latest`, порт `3400`, Playwright E2E, сохранность `HEAD`, `sha256sum` 11 защищённых файлов, `git status` и отсутствие изменений в `services/backend/**`.
+  - *Зафиксировано из Прохода 1 `quality_gate` (не перезапускалось целиком):* полная проверка Этапа A (backend + корневой `Makefile` с `be-hash-password`, `ruff`/`basedpyright`/`mypy`/`flake8`/`pytest` 99 passed, покрытие `98.41%`, PTY-проверка, live smoke disabled/enabled). В Проходе 2 подтверждено, что после Прохода 1 ни один файл в `services/backend/` (кроме `.venv`/`__pycache__`/`.pytest_cache`) не изменялся, контрольные суммы `Makefile`, `services/backend/Makefile`, `.docker-compose/docker-compose.backend.yml`, `services/backend/.env` не изменились, а `teachloom-backend-service` работает на том же образе `sha256:32a898b7...`.
+- **Проверка OpenSpec и `tasks.md`:**
+  - `openspec status --change "005-teacher-access-system"` → exit `0` (`4/4 artifacts complete`: `proposal`, `specs`, `design`, `tasks`).
+  - `openspec validate 005-teacher-access-system --strict` → exit `0` (`Change '005-teacher-access-system' is valid`).
+  - `rg -n "^\- \[ \]" openspec/changes/005-teacher-access-system/tasks.md` → exit `1` (0 незакрытых пунктов).
+  - `rg -c "^\- \[x\]" openspec/changes/005-teacher-access-system/tasks.md` → `16` (включая обновлённый `4.3` и `5.3`).
+- **Проверка устранения `D-1` и соответствия контракту:**
+  - `openspec/changes/005-teacher-access-system/design.md` (раздел 9, строки 151–155, 160): зафиксирован контракт `AuthGate` с пропом `Layout: ComponentType<{ actions?: ReactNode; children: ReactNode }>` без импорта `@/app` внутри `src/features/auth/`; в `src/app/layout.tsx` зафиксирован локальный импорт `MainScreenLayout` и `<AuthProvider><AuthGate Layout={MainScreenLayout}>{children}</AuthGate></AuthProvider>`.
+  - `services/frontend/src/features/auth/ui/AuthGate.tsx`: прямой импорт `@/app/MainScreenLayout` удалён; компонент (`"use client"`) принимает `{ Layout, children }`, в `authenticated` вне `/login` рендерит `<Layout actions={enabled ? <LogoutButton /> : undefined}>{children}</Layout>` (`LogoutButton` — `IconButton` из `@/ui` с `LogoutOutlined` и `tooltip="Выйти"`).
+  - `services/frontend/src/app/MainScreenLayout.tsx`: подтверждено `"use client"` (строка 1) и совместимая сигнатура `{ children: ReactNode; actions?: ReactNode }`.
+  - `services/frontend/src/app/layout.tsx`: локальный импорт `MainScreenLayout` из `"./MainScreenLayout"`, передача `<AuthProvider><AuthGate Layout={MainScreenLayout}>{children}</AuthGate></AuthProvider>` внутри `<AppProviders>` (`AppProviders.tsx` и `page.tsx` не менялись).
+  - `services/frontend/src/features/auth/ui/AuthGate.test.tsx`: добавлен `TestLayout` (`test-layout`, `test-layout-actions`, `test-layout-children`), передаётся пропом `Layout={TestLayout}` во всех 7 тестах (`loading`, `error`, `unauthenticated` на `/` и `/login`, `authenticated` на `/login`, `authenticated` при `enabled=false` без кнопки «Выйти» и при `enabled=true` с кнопкой «Выйти» и вызовом `logout`).
+  - `rg -n "@/app" services/frontend/src/features/ --glob '!**/*.test.*'` → exit `1` (0 совпадений; единственное вхождение с учётом тестов — pre-existing `services/frontend/src/features/projects/ui/ProjectsScreen.test.tsx:5`).
+  - `rg -n "@/features|@/app" services/frontend/src/{api,hooks,lib,types,ui}/ --glob '!**/*.test.*'` → exit `1` (0 совпадений).
+  - `services/frontend/src/features/auth/`: ровно 4 каталога (`app`, `hooks`, `services`, `ui`), файлов в корне фичи нет.
+  - `services/frontend/src/contexts/`: отсутствует.
+- **Команды проверки frontend (независимый прогон в `/srv/TeachLoom/services/frontend`):**
+  - `npm run lint` → exit `0` (`eslint .`, 0 ошибок).
+  - `npm run typecheck` → exit `0` (`tsc --noEmit`, 0 ошибок).
+  - `npm test` → exit `0` (`vitest run`: `16 passed (16)`, `85 passed (85)`, `4.72s`).
+  - `npm run build` → exit `0` (`next build`, Turbopack: собраны статические маршруты `/`, `/_not-found`, `/login`).
+- **Живой frontend-контейнер и E2E:**
+  - `docker inspect teachloom-frontend-service` → exit `0`: `Status=running`, `Running=true`, `ConfigImage=teachloom-frontend:latest`, `Image=sha256:0ed8411d4c4c7cb8a163f317bd45871c40cf003279db2c0380af9cbb00125dd5`, `StartedAt=2026-12-18T11:07:58.044102382Z`.
+  - `docker inspect teachloom-frontend:latest` → exit `0`: `Id=sha256:0ed8411d4c4c7cb8a163f317bd45871c40cf003279db2c0380af9cbb00125dd5`, `Created=2026-12-18T14:07:56.142459104+03:00`. Image ID контейнера и образа полностью совпадают (образ пересобран относительно Прохода 1 `sha256:8f565532...`).
+  - Свежесть кода (`stat -c '%y %n'`): `AuthGate.tsx` (`14:07:17.868 +0300`), `layout.tsx` (`14:07:17.868 +0300`), `AuthGate.test.tsx` (`14:07:17.869 +0300`) — все старше времени создания образа (`14:07:56.142 +0300`); файлов в `services/frontend/src` с `mtime` новее образа нет.
+  - `docker compose -f .docker-compose/docker-compose.frontend.yml -p teachloom-frontend port frontend-service 3400` → exit `0` (`0.0.0.0:3400`).
+  - `cd /srv/TeachLoom/services/frontend && npm run test:e2e` → exit `0` (`4 passed (3.8s)`: главная страница, отключённая защита, включённая защита, backend `/health`).
+  - `docker inspect teachloom-backend-service` → exit `0`: `Status=running`, `Running=true`, `Image=sha256:32a898b76e091a015d058513fb7d166c6f10e749680c9204a881127894086aae` (совпадает с Проходом 1).
+- **Сверка baseline и контрольных сумм (`sha256sum`):**
+  - `git rev-parse HEAD` → exit `0` (`8a0c22877dcf9208967a45884e6c0b7aa81e86cd`, совпадает с Проходом 1).
+  - `sha256sum -c` всех 11 защищённых файлов относительно эталона Прохода 1 → exit `0` (11/11 `OK`; содержимое `services/backend/.env` не читалось):
+    - `Makefile`: `90a58342bce36f5c0a75eeaad66fcc6b67def219ce8406b3b543900064282615` (`OK`)
+    - `services/backend/Makefile`: `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594` (`OK`)
+    - `.gitignore`: `ed194fd0eb333339e1a970d515e587c99e720f343d9e11e31027c86789cf8ee5` (`OK`)
+    - `README.md`: `de74d61719ed4e2ec5d08b91a7c401410e33d78293c4dabed579e2894c5d8350` (`OK`)
+    - `docs/CHANGELOG.md`: `9b6008bec24cf14a0d5fbe193924b8f13dd2c13ea4fb966f1170a0f577dca7c4` (`OK`)
+    - `services/backend/.env`: `3d4a9ad62df46b2194fca509893a58187d339ae0b682fc61cf323e331e8e34ae` (`OK`, не читался и не изменялся)
+    - `services/frontend/package.json`: `f6496d83a8688278bf1ab4bbc551a3a406ea4d5a11626603d7d66b26f54b0c29` (`OK`)
+    - `services/frontend/src/app/AppProviders.tsx`: `8e5263b0d6158dbf7ba3777ed5be929e7e6434b483eb6d9a8f8abd6565de1dd1` (`OK`)
+    - `services/frontend/src/app/page.tsx`: `ad50ec675a5c265e729ac112131af4ba90c08448153ce3e576b683cfd32853d9` (`OK`)
+    - `.docker-compose/docker-compose.backend.yml`: `8b733bc1ba9f6975ca68d52e419f9ec005e94c7db0cc6de6874801b0d71c2413` (`OK`)
+    - `.docker-compose/docker-compose.frontend.yml`: `e420aba3c17025bb73d2ce3b61f33187c80b46a436bce5c42062831d5b50c5af` (`OK`)
+  - `git status --porcelain=v1 -uall` → exit `0` (неожиданных файлов нет; `services/backend/**`, `003-*`, `006-*`, `openspec/changes/archive/**`, `openspec/specs/**` не затронуты; `find services/backend ... -newermt '2026-12-18 14:00:00 +0300'` пуст; изменённые с `14:00:00` файлы ограничены `design.md`, `tasks.md`, `AuthGate.tsx`, `AuthGate.test.tsx`, `layout.tsx`).
+- **Статус дефектов:**
+  - **[D-1 | High]** — **ЗАКРЫТ (FIXED)**. Импорт `@/app` из продуктового кода `src/features/auth/` устранён, контракт в `design.md` и `tasks.md` синхронизирован, тесты и контейнер обновлены, все проверки пройдены.
+  - **Новые блокирующие дефекты:** не выявлены.
+- **Неблокирующие наблюдения (из Прохода 1, не вызывают `FAIL`, намеренно оставлены вне scope узкого исправления):**
+  - **[N-1 | Pre-existing | Backend]** `services/backend/src/settings.py:120` — `cors_origins: list[str]` без `NoDecode` (pre-existing особенность baseline вне scope `005`).
+  - **[N-2 | Minor | Frontend]** `services/frontend/src/features/auth/ui/LoginScreen.tsx:7` — прямой импорт чистой функции `resolveAuthErrorMessage` из `../services/auth` (без HTTP-вызова; можно реэкспортировать из `../hooks/useAuth` в будущей итерации).
+- **Изменённые файлы `quality_gate` (строго в write scope):** только `docs/briefs/005_teacher_access_system.md` (добавлена подсекция `### Проход 2 — 2026-12-18` в конец `## Quality_gate`).
+- **Не выполнялись:** правка продуктовых файлов/тестов/спецификаций/Makefile/CHANGELOG/`.env`, архивирование change `005-teacher-access-system`, синхронизация `openspec/specs/`, `git commit`, `git tag`, создание ветки, release/bump и закрытие задачи.
+- **Handoff:** вернуть в `router` с итоговым вердиктом **`PASS`**. Задача `005_teacher_access_system` готова к приёмке; любые действия по архивации, синхронизации main specs, bump/release или `git commit`/`git tag` выполнять только по отдельной прямой команде пользователя.

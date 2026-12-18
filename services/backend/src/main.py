@@ -8,8 +8,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from api.auth import router as auth_router
 from api.projects import router as projects_router
-from core.exceptions import ClientError, NotFoundError
+from api.responses import ERROR_CONTENT
+from core.exceptions import ClientError, NotFoundError, UnauthorizedError
 from settings import settings
 from utils.configure_sentry import configure_sentry
 from utils.database import close_database
@@ -32,16 +34,7 @@ class Application(FastAPI):
         return schema
 
 
-error_content = {
-    "application/json": {
-        "schema": {
-            "type": "object",
-            "properties": {"detail": {"type": "string"}},
-            "required": ["detail"],
-            "additionalProperties": False,
-        }
-    }
-}
+error_content = ERROR_CONTENT
 
 app = Application(
     title=settings.app_title,
@@ -54,12 +47,13 @@ app = Application(
     },
 )
 
+app.include_router(auth_router)
 app.include_router(projects_router)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -78,6 +72,15 @@ async def client_error_handler(request: Request, exc: ClientError) -> JSONRespon
 @app.exception_handler(NotFoundError)
 async def not_found_error_handler(request: Request, exc: NotFoundError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(UnauthorizedError)
+async def unauthorized_error_handler(request: Request, exc: UnauthorizedError) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={"detail": str(exc)},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.exception_handler(RequestValidationError)

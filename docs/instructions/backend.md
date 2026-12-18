@@ -71,12 +71,49 @@ make -C services/backend test-infra
 - Успешные ответы: `200` / `202` без внешней обёртки.
 - Изменяющие методы: только `POST` и `DELETE` (`PUT`/`PATCH` не используются).
 - Идентификаторы в путях: UUID (исключение — файловый ресурс `/projects`, где используется полное имя папки).
-- Обработанные ошибки (`400`, `404`, `500`): JSON `{"detail": "<строка>"}`,
-  без `422` в OpenAPI и без traceback при любом `DEBUG`.
+- Обработанные ошибки (`400`, `401`, `404`, `500`): JSON `{"detail": "<строка>"}`,
+  без `422` в OpenAPI и без traceback при любом `DEBUG` (`401` также добавляет
+  заголовок `Cache-Control: no-store` и документируется на маршрутах, которые
+  его возвращают).
 - `GET /health` → `200 {"status": "ok"}` (см. [api-health.md](api-health.md)).
 - CORS по умолчанию разрешает `http://localhost:3400`, `http://127.0.0.1:3400`,
-  `http://localhost:3401`, `http://127.0.0.1:3401`. Переопределяется через
-  `CORS_ORIGINS` (список через запятую или JSON-массив).
+  `http://localhost:3401`, `http://127.0.0.1:3401` с `allow_credentials=True`.
+  Переопределяется через `CORS_ORIGINS` (список через запятую или JSON-массив);
+  wildcard `*` запрещён валидацией настроек.
+
+## Авторизация преподавателя
+
+Stateless JWT-авторизация (`HS256`, `PyJWT`) в `HttpOnly` cookie `access_token` и
+`refresh_token` (`SameSite=Lax`, `Path=/`, без таблиц БД и миграций). Отсутствие
+либо пустое/пробельное значение `TEACHER_PASSWORD_HASH` полностью отключает защиту.
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `TEACHER_PASSWORD_HASH` | *(пусто)* | Хеш пароля в формате `$pbkdf2-sha256$<rounds>$<salt>$<digest>` (совместим с `passlib`) |
+| `SECRET_KEY` | *(пусто)* | Секрет подписи JWT; обязателен при включённой защите (в `production` запрещены слабые заглушки) |
+| `JWT_ALGORITHM` | `HS256` | Алгоритм подписи JWT (поддерживается только `HS256`) |
+| `ACCESS_TOKEN_EXPIRES_IN_MINUTES` | `15` | Срок жизни cookie `access_token` в минутах (`>= 1`) |
+| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | `7` | Срок жизни cookie `refresh_token` в днях (`>= 1`) |
+| `AUTH_COOKIE_SECURE` | *(пусто)* | Явное переопределение флага `Secure` у cookie (`true`/`false`); по умолчанию `not DEBUG` |
+
+> **Важно:** хеш `pbkdf2-sha256` содержит символы `$`. В `services/backend/.env`
+> обязательно заключайте значение в **одинарные кавычки**, чтобы избежать
+> интерполяции: `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$600000$...'`. Все переменные
+> передаются через `env_file` без секции `environment:` в `docker-compose.backend.yml`.
+
+Генерация строки хеша из корня репозитория (после `cd services/backend && uv sync --locked`):
+
+```sh
+make be-hash-password
+```
+
+Команда запрашивает пароль без отображения (`getpass`), отклоняет пустую строку
+и печатает готовую строку `TEACHER_PASSWORD_HASH='...'` в одинарных кавычках.
+
+Публичные маршруты: `GET /health`, `GET /auth/status`, `POST /auth/login`,
+`POST /auth/refresh`, `POST /auth/logout`, `/docs`, `/redoc`, `/openapi.json`.
+Защищённые маршруты (`GET /projects`, `GET /projects/{project_name}`) при включённой
+защите требуют валидную cookie `access_token` (иначе `401`).
 
 ## Чтение проектов (`PROJECTS_PATH`)
 

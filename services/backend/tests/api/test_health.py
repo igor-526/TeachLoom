@@ -37,6 +37,7 @@ def test_cors_allows_configured_frontend_origins(origin: str) -> None:
     response = client.get("/health", headers={"Origin": origin})
     assert response.status_code == 200
     assert response.headers.get("access-control-allow-origin") == origin
+    assert response.headers.get("access-control-allow-credentials") == "true"
 
     preflight = client.options(
         "/health",
@@ -47,6 +48,7 @@ def test_cors_allows_configured_frontend_origins(origin: str) -> None:
     )
     assert preflight.status_code in {200, 204}
     assert preflight.headers.get("access-control-allow-origin") == origin
+    assert preflight.headers.get("access-control-allow-credentials") == "true"
 
 
 def test_cors_rejects_unknown_origin_without_allow_header() -> None:

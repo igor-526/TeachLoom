@@ -8,4 +8,5 @@ export type ApiErrorPayload = {
 export type ApiFetchOptions = RequestInit & {
   baseUrl?: string;
   notify?: boolean;
+  skipAuthRefresh?: boolean;
 };

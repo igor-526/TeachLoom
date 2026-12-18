@@ -16,3 +16,7 @@ class ServiceUnavailableError(ClientError):
 
 class NotFoundError(AppError):
     pass
+
+
+class UnauthorizedError(AppError):
+    pass

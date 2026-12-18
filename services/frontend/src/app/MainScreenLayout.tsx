@@ -33,7 +33,13 @@ function resolveSelectedKeys(pathname: string | null): string[] {
   return ["projects"];
 }
 
-export function MainScreenLayout({ children }: { children: ReactNode }) {
+export function MainScreenLayout({
+  children,
+  actions,
+}: {
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const selectedKeys = resolveSelectedKeys(pathname);
@@ -47,8 +53,10 @@ export function MainScreenLayout({ children }: { children: ReactNode }) {
         <div
           className="main-screen__actions-slot"
           data-testid="main-screen-actions-slot"
-          aria-hidden="true"
-        />
+          aria-hidden={actions ? undefined : "true"}
+        >
+          {actions}
+        </div>
       </header>
 
       <Layout className="main-screen__body">

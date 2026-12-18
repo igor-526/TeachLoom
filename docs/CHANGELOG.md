@@ -2,6 +2,18 @@
 
 ## Не выпущено
 
+- Реализована frontend-часть парольной авторизации преподавателя (задача `005_teacher_access_system`, Этап B):
+  - добавлены типы `src/types/api/auth.ts` (`AuthStatusDto`, `AuthActionDto`, `TeacherLoginRequestDto`, `AuthPhase`, `AuthContextValue`), опция `skipAuthRefresh` в `src/types/api/http.ts` и шина `src/lib/authEvents.ts` (`setUnauthorizedHandler`, `notifyUnauthorized`);
+  - в `src/api/client.ts` (и `src/api/index.ts`) включены `credentials: "include"`, single-flight `attemptAuthRefresh()` (`POST /auth/refresh`), однократный повтор запроса при `401` (исключая `/auth/{login,refresh,logout,status}` и `skipAuthRefresh: true`), вызов `notifyUnauthorized()` и подавление toast-спама при отказе refresh;
+  - создана CSR-фича `src/features/auth/{app,ui,hooks,services}` с Zod-схемами (`AuthStatusSchema`, `AuthActionSchema`), контекстом `AuthProvider`/`useAuth` (начальный `GET /auth/status`, однократный silent refresh, fail-closed при ошибке), экраном входа `LoginScreen` на Ant Design (только поле пароля, без Tailwind) и `AuthGate` (редиректы через `useRouter().replace`, кнопка выхода `IconButton` «Выйти» только при `enabled === true`);
+  - добавлен маршрут `/login` (`src/app/login/page.tsx`), опциональный проп `actions` в `src/app/MainScreenLayout.tsx` (внутри `.main-screen__actions-slot`), в `src/app/layout.tsx` оболочка заменена на `<AuthProvider><AuthGate>{children}</AuthGate></AuthProvider>`;
+  - добавлены unit-тесты Vitest/RTL, обновлены `e2e/smoke.spec.ts` (адаптация под `GET /auth/status`, сценарии отключённой и включённой защиты) и `docs/instructions/frontend.md`.
+- Реализована backend-часть парольной авторизации преподавателя и генератор хеша (задача `005_teacher_access_system`, Этап A):
+  - добавлена зависимость `pyjwt>=2.10.1` (`uv.lock`), адаптер `JwtSecurity` (`utils/security.py`, `pbkdf2-sha256` на базе stdlib с совместимостью с `passlib` и `600_000` раундами, stateless JWT `HS256`) и протокол `SecurityProtocol` (`core/protocols/utils/`);
+  - добавлен `AuthSettings` в `services/backend/src/settings.py` (`TEACHER_PASSWORD_HASH`, `SECRET_KEY`, `JWT_ALGORITHM`, TTL токенов, `AUTH_COOKIE_SECURE`) с полным отключением защиты при отсутствии/пустом хеше и fail-fast валидацией при включённой защите; в `CORS_ORIGINS` запрещён wildcard `*`, в `CORSMiddleware` включён `allow_credentials=True`;
+  - добавлены `UnauthorizedError` (HTTP `401` с `{"detail": "..."}` и `Cache-Control: no-store`), схемы `TeacherLoginRequest`, `AuthStatusResponse`, `AuthActionResponse`, внутренняя проекция `AuthTokenPair` (не экспонируется в OpenAPI), `AuthService`, DI-зависимости (`get_security`, `get_auth_service`, `require_teacher_access`) и маршруты `GET /auth/status`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`;
+  - защищены маршруты `GET /projects` и `GET /projects/{project_name}` через `require_teacher_access` с документированием `401` в OpenAPI (без `422`);
+  - в корневой `Makefile` добавлена интерактивная `.PHONY`-цель `be-hash-password` (`getpass`, вывод `TEACHER_PASSWORD_HASH='$pbkdf2-sha256$...'` в одинарных кавычках); обновлены `services/backend/.env.example`, `docs/instructions/makefile.md` и `docs/instructions/backend.md`, добавлены изолированные unit/API-тесты.
 - Реализован базовый пользовательский интерфейс TeachLoom и экран списка проектов (задача `004_frontend`):
   - в `AppProviders` добавлена локализация Ant Design (`ConfigProvider` с `antd/locale/ru_RU`) поверх `App` с сохранением `NotificationBridge`;
   - в `MainScreenLayout` добавлено левое сворачиваемое главное меню (`Layout.Sider` + `Menu`) с активным по умолчанию пунктом «Проекты», доступной кнопкой сворачивания/разворачивания и сохранением фиксированной верхней шапки «TeachLoom»;

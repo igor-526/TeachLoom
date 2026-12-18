@@ -77,4 +77,18 @@ describe("MainScreenLayout", () => {
     expect(zone.className).toContain("main-screen__table-zone");
     expect(getComputedStyle(zone).overflow).toBe("hidden");
   });
+
+  it("рендерит переданный actions в слоте действий и снимает aria-hidden", () => {
+    const { rerender } = render(<MainScreenLayout>Контент</MainScreenLayout>);
+    const slot = screen.getByTestId("main-screen-actions-slot");
+    expect(slot).toHaveAttribute("aria-hidden", "true");
+
+    rerender(
+      <MainScreenLayout actions={<button type="button">Выйти</button>}>
+        Контент
+      </MainScreenLayout>,
+    );
+    expect(slot).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByRole("button", { name: "Выйти" })).toBeInTheDocument();
+  });
 });
