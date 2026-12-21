@@ -1,4 +1,4 @@
-import type { Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { expect, fillSecret, test } from "./support/fixtures";
 
 const API_BASE_URL = (
@@ -61,6 +61,48 @@ async function fulfillJson(
   });
 }
 
+async function expectAppIcon(page: Page): Promise<void> {
+  const iconLink = page.locator('head link[rel="icon"]');
+  await expect(iconLink).toHaveCount(1);
+  const href = await iconLink.getAttribute("href");
+  expect(href).toMatch(/^\/icon\.svg(\?|$)/);
+  await expect(page.locator('head link[href*="favicon.ico"]')).toHaveCount(0);
+
+  const iconResponse = await page.request.get(href!);
+  expect(iconResponse.status()).toBe(200);
+  expect(iconResponse.headers()["content-type"]).toContain("image/svg+xml");
+}
+
+/**
+ * Строка проекта в таблице «Проекты». Ключ обязан совпадать с `rowKey` строк проектов
+ * в `ProjectsScreen` (`project:<project_name>`); строки папок имеют префикс `folder:`.
+ */
+function projectRow(page: Page, projectName: string): Locator {
+  return page.locator(
+    `.ant-table-tbody tr.projects-row--project[data-row-key="project:${projectName}"]`,
+  );
+}
+
+/** «Выйти» — последний элемент верхнего меню: правее пункта «Проекты» и у правого края шапки. */
+async function expectLogoutAtRightEnd(page: Page): Promise<void> {
+  const top = page.getByTestId("main-screen-top");
+  const projectsLink = top
+    .getByRole("navigation", { name: "Главное меню" })
+    .getByRole("link", { name: "Проекты" });
+  const logoutButton = top.getByRole("button", { name: "Выйти" });
+  await expect(logoutButton).toBeVisible();
+
+  const topBox = await top.boundingBox();
+  const projectsBox = await projectsLink.boundingBox();
+  const logoutBox = await logoutButton.boundingBox();
+  expect(topBox).not.toBeNull();
+  expect(projectsBox).not.toBeNull();
+  expect(logoutBox).not.toBeNull();
+  expect(logoutBox!.x).toBeGreaterThan(projectsBox!.x + projectsBox!.width);
+  // Допуск — горизонтальный padding шапки (24px) с запасом на рамку кнопки.
+  expect(topBox!.x + topBox!.width - (logoutBox!.x + logoutBox!.width)).toBeLessThanOrEqual(32);
+}
+
 test("главная страница TeachLoom: меню, таблица проектов, скролл и Drawer без ошибок", async ({
   page,
   request,
@@ -93,6 +135,7 @@ test("главная страница TeachLoom: меню, таблица про
 
   if (authStatus.enabled) {
     await expect(page).toHaveURL(/\/login$/);
+    await expectAppIcon(page);
     await fillSecret(page.getByLabel("Пароль"), teacherPassword!);
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -107,28 +150,42 @@ test("главная страница TeachLoom: меню, таблица про
     await expect(page.getByRole("button", { name: "Выйти" })).toHaveCount(0);
   }
 
-  // Левое сворачиваемое меню и активный пункт «Проекты»
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  // Верхнее меню: логотип → «Главное меню» → слот действий справа, без бокового меню
+  const top = page.getByTestId("main-screen-top");
+  const logo = top
+    .getByRole("heading", { name: "TeachLoom" })
+    .getByRole("img", { name: "TeachLoom" });
+  await expect(logo).toBeVisible();
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)))
+    .toBeGreaterThan(0);
+  const logoResponse = await page.request.get("/brand/logo_full.svg");
+  expect(logoResponse.status()).toBe(200);
+  expect(logoResponse.headers()["content-type"]).toContain("image/svg+xml");
+
+  const nav = top.getByRole("navigation", { name: "Главное меню" });
   await expect(nav).toBeVisible();
+  await expect(nav.locator(".ant-menu")).toHaveClass(/ant-menu-horizontal/);
   const projectsNavItem = nav
     .getByRole("link", { name: "Проекты" })
     .locator("xpath=ancestor::li[contains(@class,'ant-menu-item')]");
   await expect(projectsNavItem).toHaveClass(/ant-menu-item-selected/);
 
-  const sider = page.getByTestId("main-screen-sider");
-  const toggle = page.getByTestId("main-screen-sider-toggle");
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  const expandedBox = await sider.boundingBox();
-  expect(expandedBox).not.toBeNull();
+  const logoBox = await logo.boundingBox();
+  const navItemBox = await projectsNavItem.boundingBox();
+  expect(logoBox).not.toBeNull();
+  expect(navItemBox).not.toBeNull();
+  expect(navItemBox!.x).toBeGreaterThanOrEqual(logoBox!.x + logoBox!.width);
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle).toHaveAttribute("aria-label", "Развернуть меню");
-  await expect(sider).toHaveClass(/ant-layout-sider-collapsed/);
+  await expect(page.getByTestId("main-screen-sider")).toHaveCount(0);
+  await expect(page.getByTestId("main-screen-sider-toggle")).toHaveCount(0);
+  await expect(page.locator(".ant-layout-sider")).toHaveCount(0);
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(sider).not.toHaveClass(/ant-layout-sider-collapsed/);
+  if (authStatus.enabled) {
+    await expectLogoutAtRightEnd(page);
+  }
+
+  await expectAppIcon(page);
 
   // 4 колонки с контролами сортировки/фильтров и без пагинации
   const headers = page.locator(".ant-table-thead th");
@@ -145,9 +202,7 @@ test("главная страница TeachLoom: меню, таблица про
 
   if (projects.length > 0) {
     const first = projects[0]!;
-    const firstRow = page.locator(
-      `.ant-table-tbody tr[data-row-key="${first.project_name}"]`,
-    );
+    const firstRow = projectRow(page, first.project_name);
     await expect(firstRow).toBeVisible();
 
     // Проверка отсутствия вертикального скролла документа
@@ -391,6 +446,7 @@ test("включённая защита: редирект / → /login, ошиб
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByTestId("main-screen")).toHaveCount(0);
+  await expectAppIcon(page);
   await expect(page.getByLabel("Пароль")).toBeVisible();
   await expect(page.locator("form input")).toHaveCount(1);
   await expect(page.locator('input[type="password"]')).toHaveCount(1);
@@ -407,8 +463,8 @@ test("включённая защита: редирект / → /login, ошиб
   await expect(page.getByTestId("main-screen")).toBeVisible();
   await expect(page.getByText("Демо проект")).toBeVisible();
 
+  await expectLogoutAtRightEnd(page);
   const logoutButton = page.getByRole("button", { name: "Выйти" });
-  await expect(logoutButton).toBeVisible();
   await logoutButton.click();
 
   await expect(page).toHaveURL(/\/login$/);

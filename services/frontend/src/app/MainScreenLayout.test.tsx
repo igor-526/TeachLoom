@@ -1,5 +1,4 @@
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MainScreenLayout } from "./MainScreenLayout";
 
@@ -8,8 +7,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("MainScreenLayout", () => {
-  it("сохраняет заголовок при смене содержимого и переключении меню", async () => {
-    const user = userEvent.setup();
+  it("сохраняет заголовок с логотипом при смене содержимого", () => {
     const { rerender } = render(<MainScreenLayout>Первая</MainScreenLayout>);
     const heading = screen.getByRole("heading", { name: "TeachLoom" });
 
@@ -17,53 +15,58 @@ describe("MainScreenLayout", () => {
     expect(screen.getByRole("heading", { name: "TeachLoom" })).toBe(heading);
     expect(screen.getByTestId("main-screen-table-zone")).toHaveTextContent("Вторая");
     expect(screen.queryByText("Первая")).not.toBeInTheDocument();
-
-    await user.click(screen.getByTestId("main-screen-sider-toggle"));
-    expect(screen.getByRole("heading", { name: "TeachLoom" })).toBe(heading);
   });
 
-  it("показывает фиксированный верх с заголовком TeachLoom и слотом действий", () => {
+  it("показывает в заголовке полный логотип со ссылкой на главную", () => {
     render(<MainScreenLayout>Контент</MainScreenLayout>);
 
-    expect(screen.getByRole("heading", { name: "TeachLoom" })).toBeInTheDocument();
-    expect(screen.getByTestId("main-screen-top")).toBeInTheDocument();
-    expect(screen.getByTestId("main-screen-actions-slot")).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1, name: "TeachLoom" });
+    const logo = within(heading).getByRole("img", { name: "TeachLoom" });
+    expect(logo.getAttribute("src")).toContain("/brand/logo_full.svg");
+    expect(logo).toHaveAttribute("height", "32");
+
+    const logoLink = within(heading).getByRole("link", { name: "TeachLoom" });
+    expect(logoLink).toHaveAttribute("href", "/");
   });
 
-  it("рендерит боковое меню с активным пунктом «Проекты» по умолчанию", () => {
+  it("рендерит горизонтальное главное меню с активным пунктом «Проекты»", () => {
     render(<MainScreenLayout>Контент</MainScreenLayout>);
 
     const nav = screen.getByRole("navigation", { name: "Главное меню" });
-    expect(nav).toBeInTheDocument();
+    expect(nav.querySelector(".ant-menu")).toHaveClass("ant-menu-horizontal");
 
-    const projectsLink = screen.getByRole("link", { name: "Проекты" });
+    const projectsLink = within(nav).getByRole("link", { name: "Проекты" });
     expect(projectsLink).toHaveAttribute("href", "/");
     expect(projectsLink.closest(".ant-menu-item")).toHaveClass(
       "ant-menu-item-selected",
     );
-
-    const sider = screen.getByTestId("main-screen-sider");
-    expect(sider).not.toHaveClass("ant-layout-sider-collapsed");
   });
 
-  it("сворачивает и разворачивает боковое меню по кнопке", async () => {
-    const user = userEvent.setup();
+  it("располагает в шапке логотип, затем меню, затем слот действий последним", () => {
     render(<MainScreenLayout>Контент</MainScreenLayout>);
 
-    const sider = screen.getByTestId("main-screen-sider");
-    const toggle = screen.getByRole("button", { name: "Свернуть меню" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(sider).not.toHaveClass("ant-layout-sider-collapsed");
+    const top = screen.getByTestId("main-screen-top");
+    const children = Array.from(top.children);
+    expect(children).toEqual([
+      screen.getByRole("heading", { name: "TeachLoom" }),
+      screen.getByRole("navigation", { name: "Главное меню" }),
+      screen.getByTestId("main-screen-actions-slot"),
+    ]);
+    expect(top).toHaveClass("ant-layout-header");
+  });
 
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-label", "Развернуть меню");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(sider).toHaveClass("ant-layout-sider-collapsed");
+  it("не содержит бокового меню и кнопки его сворачивания", () => {
+    render(<MainScreenLayout>Контент</MainScreenLayout>);
 
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-label", "Свернуть меню");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(sider).not.toHaveClass("ant-layout-sider-collapsed");
+    const shell = screen.getByTestId("main-screen");
+    expect(Array.from(shell.children)).toEqual([
+      screen.getByTestId("main-screen-top"),
+      screen.getByTestId("main-screen-table-zone"),
+    ]);
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: /(Свернуть|Развернуть) меню/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("держит viewport shell без страничного overflow на корне и рабочей зоне", () => {
@@ -89,6 +92,6 @@ describe("MainScreenLayout", () => {
       </MainScreenLayout>,
     );
     expect(slot).not.toHaveAttribute("aria-hidden");
-    expect(screen.getByRole("button", { name: "Выйти" })).toBeInTheDocument();
+    expect(within(slot).getByRole("button", { name: "Выйти" })).toBeInTheDocument();
   });
 });

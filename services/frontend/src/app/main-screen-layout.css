@@ -7,78 +7,59 @@
   background: #f5f5f5;
 }
 
-.main-screen__top {
+/* Явный фон, высота и line-height перекрывают тёмный Layout.Header Ant Design (64px);
+   составной селектор не зависит от порядка вставки CSS-in-JS. */
+.main-screen > .main-screen__top {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 24px;
+  gap: 24px;
+  height: 56px;
+  padding: 0 24px;
+  line-height: normal;
   background: #ffffff;
   border-bottom: 1px solid #f0f0f0;
 }
 
-.main-screen__title {
-  margin: 0 !important;
-}
-
-/* Reserved slot под будущие icon-buttons. */
-.main-screen__actions-slot {
+.main-screen__brand {
   flex-shrink: 0;
-  min-width: 48px;
-  min-height: 32px;
-}
-
-.main-screen__body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: row;
-  background: #f5f5f5;
-}
-
-.main-screen__sider {
-  border-right: 1px solid #f0f0f0;
-  background: #ffffff;
-}
-
-.main-screen__sider .ant-layout-sider-children {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.main-screen__sider-inner {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-}
-
-.main-screen__nav {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-top: 8px;
-}
-
-.main-screen__menu {
-  border-inline-end: none !important;
-}
-
-.main-screen__sider-footer {
-  flex-shrink: 0;
-  padding: 8px;
-  border-top: 1px solid #f0f0f0;
-}
-
-.main-screen__sider-toggle {
   display: flex;
   align-items: center;
-  justify-content: center;
+  margin: 0;
+}
+
+.main-screen__brand-link {
+  display: flex;
+  align-items: center;
+}
+
+/* Menu внутри Layout.Header наследует line-height (правило Ant Design), поэтому
+   высота пунктов задаётся здесь: шапка 56px минус нижняя граница. */
+.main-screen__nav {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: stretch;
+  line-height: 55px;
+}
+
+.main-screen__nav .ant-menu-horizontal {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+  background: transparent;
+}
+
+/* Reserved slot под icon-buttons действий; прижат к правому краю шапки. */
+.main-screen__actions-slot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  min-width: 48px;
+  min-height: 32px;
 }
 
 .main-screen__table-zone {

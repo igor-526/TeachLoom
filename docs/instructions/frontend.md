@@ -20,8 +20,9 @@ Server-side `fetch` продуктовых данных и BFF Route Handlers з
 - **Защита включена** (`enabled: true`): при `authenticated: false` выполняется
   однократная попытка silent refresh (`POST /auth/refresh`). При неудаче
   выполняется редирект на `/login` (страница входа без `MainScreenLayout`,
-  только поле пароля). В активной сессии в шапке (`MainScreenLayout`)
-  отображается кнопка-иконка выхода с tooltip «Выйти» (`POST /auth/logout`).
+  только поле пароля). В активной сессии в правом конце верхнего меню
+  (`MainScreenLayout`) отображается кнопка-иконка выхода с tooltip «Выйти»
+  (`POST /auth/logout`).
 - **Отказ проверки статуса** (сеть, `500`, невалидный JSON): приложение
   остаётся заблокированным (fail-closed) и показывает экран ошибки с кнопкой
   «Повторить».
@@ -119,12 +120,16 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-При необходимости переопределить адреса (и передать пароль, если живой backend
-запущен с включённой защитой):
+По умолчанию `scripts/test-e2e.sh` задаёт `PLAYWRIGHT_TEACHER_PASSWORD=admin` —
+пароль преподавателя локального окружения разработки. Значение не хранится в
+`services/frontend/.env*`: эти файлы попадают в контекст сборки образа.
+
+При необходимости переопределить адреса или пароль (явно заданная переменная
+окружения имеет приоритет над значением по умолчанию):
 
 ```sh
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3401 PLAYWRIGHT_API_URL=http://127.0.0.1:8400 npm run test:e2e
-# При включённой защите на живом backend:
+# Если пароль живого backend отличается от admin:
 PLAYWRIGHT_TEACHER_PASSWORD=<пароль> npm run test:e2e
 ```
 
@@ -194,3 +199,29 @@ Playwright при падении выводит call log запросов (за�
 - **Drag-and-drop:** нативный HTML5 (`useProjectsDragAndDrop`, без новых зависимостей): строки локальной выборки `draggable`, при перетаскивании остальные проекты получают `projects-row--unavailable`, цель под курсором — `projects-row--drop-target` / `projects-crumb--drop-target` (`colorPrimaryBg` + рамка `colorPrimary`). Цели проекта — другие папки и крошки папок-предков (крошка «Проекты» — нет); цели папки — другие папки и любые крошки, кроме текущего уровня. Отпускание папки сразу отправляет `move`, проекта — открывает окно выбора действия. Отпускание вне цели, `dragend` и Escape сбрасывают состояние; во время запроса перетаскивание отключено. С клавиатуры DnD недоступен (Non-Goal).
 - **Данные:** `src/types/api/folders.ts`, `src/features/projects/services/folders.ts` (Zod-схемы с `satisfies z.ZodType<Dto>`, `fetchFolders`, `fetchFolder`, `createFolder`, `updateFolder` через `POST /folders/{id}`, `applyFolderActions`), `folderId` в `ProjectsQueryDto` → `folder_id`. Хуки: `useFolderPath`, `useFoldersList`, `useFolderActions`, `useProjectsSelection`, `useProjectsDragAndDrop`, `useCurrentFolder`; `useProjectsList` принимает `{ enabled }`.
 - **Тесты:** экраны с `?folder=` подменяют `next/navigation` и `next/link` помощником `src/test/navigation.tsx` (`setTestUrl`, `getTestUrl`, `navigationModule`, `TestLink`) и рендерятся с `ConfigProvider theme={{ token: { motion: false } }}`, чтобы модальные окна закрывались синхронно; перетаскивание проверяется через `fireEvent.dragStart/dragEnter/dragOver/dragLeave/drop/dragEnd`.
+
+## Верхнее меню и брендинг (`011_ui`)
+
+- **Верхнее меню:** `MainScreenLayout` — `Layout` Ant Design из `Layout.Header`
+  (`main-screen-top`, светлый фон, высота 56 px) и `Layout.Content` рабочей зоны.
+  Порядок в шапке слева направо: заголовок `<h1>` с полным логотипом (`next/image`
+  `/brand/logo_full.svg`, `alt="TeachLoom"`, высота 32 px, ссылка на `/`), сразу
+  за ним `nav` «Главное меню» с `Menu mode="horizontal"` (`disabledOverflow`) и
+  пунктом «Проекты», затем слот действий `main-screen-actions-slot`, прижатый к
+  правому краю (`margin-left: auto`). Бокового меню и режима сворачивания нет;
+  новые разделы добавляются пунктами `NAV_ITEMS` верхнего меню.
+- **Ассеты:** эталоны лежат в `docs/branding/` — `logo_full.svg` (полный логотип,
+  исходник) и `logo_mark.svg` (краткий знак без надписи, квадратный `viewBox`).
+  Build context образа — `services/frontend`, поэтому во frontend хранятся
+  побайтные копии: `public/brand/logo_full.svg` (URL `/brand/logo_full.svg`) и
+  `src/app/icon.svg` (копия `logo_mark.svg`). При изменении эталона обновите
+  копию и сверьте `sha256sum` пары.
+- **Фавикон:** только файловая конвенция Next.js `src/app/icon.svg` — Next.js сам
+  добавляет `<link rel="icon" href="/icon.svg?…" type="image/svg+xml">` на всех
+  страницах (включая `/login`) и отдаёт файл. `favicon.ico` и `metadata.icons` не
+  используются; nginx, compose и Dockerfile для фавикона не меняются.
+- **Тесты:** `src/app/MainScreenLayout.test.tsx` (логотип в заголовке, порядок
+  шапки, горизонтальное меню, отсутствие бокового меню), `src/app/brandAssets.test.ts`
+  (SVG-ассеты, квадратный знак без надписи, отсутствие `favicon.ico`),
+  `e2e/smoke.spec.ts` (загрузка логотипа, `link[rel="icon"]` → `/icon.svg` с
+  `image/svg+xml`, «Выйти» у правого края шапки).

@@ -116,10 +116,16 @@ Frontend показывает пользователю текст `detail` ув�
 
 ### Layout главного экрана
 
-Верхний блок (заголовок «TeachLoom») фиксирован и не скроллится.
-Рабочая зона занимает оставшуюся высоту: `100dvh`/`100vh`, верх `shrink-0`,
-зона `flex: 1; min-height: 0`. Для таблиц — sticky header и скролл только у body.
-В шапке предусмотрен слот `.main-screen__actions-slot` под будущие кнопки.
+Навигация — только верхнее меню (`Layout.Header`), бокового меню нет. Порядок
+слева направо: `<h1>` с полным логотипом (`next/image`, `alt="TeachLoom"`, ссылка
+на `/`) → `nav` «Главное меню» (`Menu mode="horizontal"`) → слот действий
+`.main-screen__actions-slot`, прижатый вправо (кнопка «Выйти» и будущие кнопки).
+Верхнее меню фиксировано и не скроллится. Рабочая зона (`Layout.Content`)
+занимает оставшуюся высоту: `100dvh`/`100vh`, верх `shrink-0`, зона
+`flex: 1; min-height: 0`. Для таблиц — sticky header и скролл только у body.
+Фавикон — только файловая конвенция Next.js (`src/app/icon.svg`, побайтная копия
+`docs/branding/logo_mark.svg`), не nginx и не `metadata.icons`; полный логотип —
+копия `docs/branding/logo_full.svg` в `public/brand/`.
 
 ## Тесты
 

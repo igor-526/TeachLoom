@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="109 103 531 531" role="img" aria-label="TeachLoom"><defs>
+<linearGradient id="purple"><stop stop-color="#9956fa"/><stop offset="1" stop-color="#351584"/></linearGradient>
+<linearGradient id="fold" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#a054fa"/><stop offset="1" stop-color="#361582"/></linearGradient>
+<linearGradient id="teal" x1="0" y1="0" x2="0.5" y2="1"><stop stop-color="#53e5dc"/><stop offset="1" stop-color="#08718b"/></linearGradient>
+<linearGradient id="teal2" x1="0" y1="1" x2="0.6" y2="0"><stop stop-color="#46e3da"/><stop offset="1" stop-color="#1695a7"/></linearGradient>
+<linearGradient id="bottom"><stop stop-color="#351584"/><stop offset="1" stop-color="#a054fa"/></linearGradient></defs>
+<g transform="scale(1.028409)">
+<path fill="url(#fold)" d="M119 315 C118 349 145 373 179 373 Q201 373 215 352 L270 269 L195 269 Q144 275 119 315Z"/>
+<path fill="url(#teal)" d="M470 166 C531 164 558 196 558 237 Q558 255 546 281 L475 444 L365 444 L474 181 Q480 166 470 166Z"/>
+<path fill="url(#purple)" d="M119 318 C124 239 178 166 250 166 H470 Q482 166 475 182 L440 270 H207 C163 270 134 289 119 318Z"/>
+<path fill="url(#teal2)" d="M296 549 C236 549 196 516 216 464 L252 378 C271 336 318 317 365 318 Q384 318 376 336 L330 444 L296 529 Q289 545 296 549Z"/>
+<path fill="url(#bottom)" d="M330 444 H458 Q532 442 589 428 Q610 423 602 446 C584 512 549 549 500 549 H299 Q287 549 295 530Z"/>
+</g></svg>
