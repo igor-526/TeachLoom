@@ -92,6 +92,9 @@ export function buildProjectsQueryString(query?: ProjectsQueryDto): string {
     return "";
   }
   const params = new URLSearchParams();
+  if (query.folderId) {
+    params.set("folder_id", query.folderId);
+  }
   if (query.languages && query.languages.length > 0) {
     for (const language of query.languages) {
       params.append("language", language);

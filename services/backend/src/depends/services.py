@@ -6,20 +6,25 @@ from fastapi import Depends
 
 from core.protocols.repositories import (
     AccessSessionRepositoryProtocol,
+    FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
+    ProjectPlacementRepositoryProtocol,
     TeacherEntryTicketRepositoryProtocol,
 )
 from core.protocols.utils import ProjectsReaderProtocol, SecurityProtocol
 from core.services import (
     AccessSessionService,
     AuthService,
+    FolderService,
     ProjectAccessService,
     ProjectsService,
     TeacherEntryService,
 )
 from depends.repositories import (
     get_access_session_repository,
+    get_folder_repository,
     get_project_access_repository,
+    get_project_placement_repository,
     get_teacher_entry_ticket_repository,
 )
 from depends.utils import get_projects_reader, get_security
@@ -28,6 +33,37 @@ from settings import auth_settings, project_access_settings
 
 def get_projects_service(reader: Annotated[ProjectsReaderProtocol, Depends(get_projects_reader)]) -> ProjectsService:
     return ProjectsService(reader, project_access_settings.presentations_base_url)
+
+
+def get_projects_list_service(
+    reader: Annotated[ProjectsReaderProtocol, Depends(get_projects_reader)],
+    folder_repository: Annotated[FolderRepositoryProtocol, Depends(get_folder_repository)],
+    placement_repository: Annotated[ProjectPlacementRepositoryProtocol, Depends(get_project_placement_repository)],
+) -> ProjectsService:
+    return ProjectsService(
+        reader,
+        project_access_settings.presentations_base_url,
+        folder_repository=folder_repository,
+        placement_repository=placement_repository,
+    )
+
+
+def get_folder_service(
+    folder_repository: Annotated[FolderRepositoryProtocol, Depends(get_folder_repository)],
+) -> FolderService:
+    return FolderService(folder_repository)
+
+
+def get_folder_actions_service(
+    folder_repository: Annotated[FolderRepositoryProtocol, Depends(get_folder_repository)],
+    placement_repository: Annotated[ProjectPlacementRepositoryProtocol, Depends(get_project_placement_repository)],
+    projects_reader: Annotated[ProjectsReaderProtocol, Depends(get_projects_reader)],
+) -> FolderService:
+    return FolderService(
+        folder_repository,
+        placement_repository=placement_repository,
+        projects_reader=projects_reader,
+    )
 
 
 def get_auth_service(security: Annotated[SecurityProtocol | None, Depends(get_security)]) -> AuthService:

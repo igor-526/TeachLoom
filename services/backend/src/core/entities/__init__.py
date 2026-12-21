@@ -1,13 +1,19 @@
 from .access_session import AccessSession
 from .base import Entity, SoftDeleteMixin, TimeStampMixin
+from .folder import Folder
 from .project_access import ProjectAccess
+from .project_placement import ProjectPlacement
 from .teacher_entry_ticket import TeacherEntryTicket
+from .text_filter import TextFilter
 
 __all__ = [
     "AccessSession",
     "Entity",
+    "Folder",
     "ProjectAccess",
+    "ProjectPlacement",
     "SoftDeleteMixin",
     "TeacherEntryTicket",
+    "TextFilter",
     "TimeStampMixin",
 ]

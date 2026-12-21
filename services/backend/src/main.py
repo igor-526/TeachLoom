@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from api.access_sessions import router as access_sessions_router
 from api.auth import router as auth_router
+from api.folders import router as folders_router
 from api.project_accesses import router as project_accesses_router
 from api.projects import router as projects_router
 from api.responses import ERROR_CONTENT
@@ -55,6 +56,7 @@ app.include_router(projects_router)
 app.include_router(project_accesses_router)
 app.include_router(teacher_entry_router)
 app.include_router(access_sessions_router)
+app.include_router(folders_router)
 
 app.add_middleware(
     CORSMiddleware,

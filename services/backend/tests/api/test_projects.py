@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import re
@@ -156,7 +157,7 @@ def test_invalid_names(client: TestClient) -> None:
     reader = Mock()
     for name in (".", "..", "a/b", "a\\b", "a\0b", ""):
         with pytest.raises(ClientError):
-            ProjectsService(reader, PRESENTATIONS_BASE).get_project(name)
+            asyncio.run(ProjectsService(reader, PRESENTATIONS_BASE).get_project(name))
     assert not reader.mock_calls
     for name in ("%2E", "%2E%2E", "a%5Cb", "a%00b"):
         response = client.get(f"/projects/{name}")
@@ -296,7 +297,8 @@ def test_contract(client: TestClient) -> None:
         for param in schema["paths"]["/projects"]["get"]["parameters"]
         if param.get("in") == "query"
     }
-    assert set(list_params) == {"language", "name", "description", "sort_by", "sort_dir"}
+    assert set(list_params) == {"folder_id", "language", "name", "description", "sort_by", "sort_dir"}
+    assert list_params["folder_id"]["schema"]["anyOf"][0] == {"type": "string", "format": "uuid"}
     for param in list_params.values():
         assert re.search("[А-Яа-яЁё]", param.get("description", "")), param["name"]
 

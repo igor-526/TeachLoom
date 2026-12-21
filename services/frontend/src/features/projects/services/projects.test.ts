@@ -183,6 +183,24 @@ describe("projects service", () => {
     );
   });
 
+  it("fetchProjects передаёт folder_id только для папки", async () => {
+    const searches: string[] = [];
+    server.use(
+      http.get(`${BASE}/projects`, ({ request }) => {
+        searches.push(new URL(request.url).search);
+        return HttpResponse.json([SAMPLE_CARD]);
+      }),
+    );
+
+    await fetchProjects({ folderId: "f-1", name: "урок" });
+    await fetchProjects({ folderId: null, name: "урок" });
+    expect(searches).toEqual([
+      `?folder_id=f-1&name=${encodeURIComponent("урок")}`,
+      `?name=${encodeURIComponent("урок")}`,
+    ]);
+    expect(buildProjectsQueryString({ folderId: "" })).toBe("");
+  });
+
   it("отклоняет ответ списка с недопустимым значением language", async () => {
     server.use(
       http.get(`${BASE}/projects`, () =>

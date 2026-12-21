@@ -1,15 +1,18 @@
 import re
 from datetime import UTC, datetime
 from urllib.parse import quote
+from uuid import UUID
 
 from pydantic import TypeAdapter
 
+from core.entities import TextFilter
 from core.exceptions import ClientError, NotFoundError
+from core.protocols.repositories import FolderRepositoryProtocol, ProjectPlacementRepositoryProtocol
 from core.protocols.utils import ProjectsReaderProtocol
 from core.schemas.api import ProjectCard, ProjectChange, ProjectDetail, ProjectLanguage, ProjectSortBy, SortDir
 
 _history = TypeAdapter(list[ProjectChange])
-_MAX_REGEX_LENGTH = 200
+FOLDER_NOT_FOUND_DETAIL = "Папка не найдена"
 _ENG_PREFIX_RE = re.compile(r"^eng_", re.IGNORECASE)
 _CN_PREFIX_RE = re.compile(r"^cn_", re.IGNORECASE)
 _LANGUAGE_SORT_LABELS: dict[ProjectLanguage, str] = {
@@ -22,9 +25,19 @@ _LANGUAGE_SORT_LABELS: dict[ProjectLanguage, str] = {
 class ProjectsService:
     """Сервис чтения, фильтрации и сортировки каталога проектов презентаций."""
 
-    def __init__(self, reader: ProjectsReaderProtocol, presentations_base_url: str) -> None:
+    def __init__(
+        self,
+        reader: ProjectsReaderProtocol,
+        presentations_base_url: str,
+        *,
+        folder_repository: FolderRepositoryProtocol | None = None,
+        placement_repository: ProjectPlacementRepositoryProtocol | None = None,
+    ) -> None:
         self.reader = reader
         self.presentations_base_url = presentations_base_url.rstrip("/")
+        # Нужны только выборке по folder_id: GET /projects/{project_name} собирается без БД.
+        self._folder_repository = folder_repository
+        self._placement_repository = placement_repository
 
     @staticmethod
     def _detect_language(project_name: str) -> ProjectLanguage:
@@ -44,17 +57,6 @@ class ProjectsService:
         return parsed.astimezone(UTC)
 
     @staticmethod
-    def _compile_filter_pattern(raw: str | None, field_label: str) -> re.Pattern[str] | None:
-        if raw is None or raw.strip() == "":
-            return None
-        if len(raw) > _MAX_REGEX_LENGTH:
-            raise ClientError(f"Фильтр по полю «{field_label}» не должен превышать {_MAX_REGEX_LENGTH} символов")
-        try:
-            return re.compile(raw, re.IGNORECASE)
-        except re.error as error:
-            raise ClientError(f"Некорректное регулярное выражение в фильтре по полю «{field_label}»") from error
-
-    @staticmethod
     def _sort_key(card: ProjectCard, sort_by: ProjectSortBy) -> str:
         if sort_by is ProjectSortBy.LANGUAGE:
             return _LANGUAGE_SORT_LABELS[card.language]
@@ -62,9 +64,17 @@ class ProjectsService:
             return card.name.casefold()
         return card.description.casefold()
 
-    def list_projects(
+    async def _folder_project_names(self, folder_id: UUID) -> set[str]:
+        if self._folder_repository is None or self._placement_repository is None:
+            raise RuntimeError("ProjectsService собран без репозиториев папок и размещений")
+        if await self._folder_repository.get_by_id(folder_id) is None:
+            raise NotFoundError(FOLDER_NOT_FOUND_DETAIL)
+        return set(await self._placement_repository.list_project_names(folder_id))
+
+    async def list_projects(
         self,
         *,
+        folder_id: UUID | None = None,
         languages: list[ProjectLanguage] | None = None,
         name: str | None = None,
         description: str | None = None,
@@ -73,12 +83,16 @@ class ProjectsService:
     ) -> list[ProjectCard]:
         if sort_dir is not None and sort_by is None:
             raise ClientError("Нельзя указать направление сортировки без поля сортировки")
-        name_pattern = self._compile_filter_pattern(name, "Наименование")
-        description_pattern = self._compile_filter_pattern(description, "Описание")
+        name_filter = TextFilter.parse(name, "Наименование")
+        description_filter = TextFilter.parse(description, "Описание")
         allowed_languages = set(languages) if languages else None
+        # Без folder_id БД не запрашивается: корень и глобальная выборка работают и при недоступной БД.
+        folder_names = await self._folder_project_names(folder_id) if folder_id is not None else None
 
         cards: list[ProjectCard] = []
         for project_name in sorted(self.reader.names()):
+            if folder_names is not None and project_name not in folder_names:
+                continue
             try:
                 metadata, _ = self._read(project_name)
                 card = ProjectCard.model_validate(metadata)
@@ -86,9 +100,7 @@ class ProjectsService:
                 continue
             if allowed_languages is not None and card.language not in allowed_languages:
                 continue
-            if name_pattern is not None and name_pattern.search(card.name) is None:
-                continue
-            if description_pattern is not None and description_pattern.search(card.description) is None:
+            if not name_filter.matches(card.name) or not description_filter.matches(card.description):
                 continue
             cards.append(card)
 
@@ -98,7 +110,7 @@ class ProjectsService:
             cards.sort(key=lambda card: self._sort_key(card, sort_by), reverse=reverse)
         return cards
 
-    def get_project(self, project_name: str) -> ProjectDetail:
+    async def get_project(self, project_name: str) -> ProjectDetail:
         metadata, changes = self._read(project_name)
         return ProjectDetail.model_validate({**metadata, "changes": changes})
 

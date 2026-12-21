@@ -1,5 +1,17 @@
 from .access_sessions import AccessSessionPingResponse, AccessSessionResponse, ProjectAccessSessionsResponse
 from .auth import AuthActionResponse, AuthStatusResponse, TeacherLoginRequest
+from .folders import (
+    FolderAction,
+    FolderActionsFoldersBlock,
+    FolderActionsProjectsBlock,
+    FolderActionsRequest,
+    FolderActionsResponse,
+    FolderCard,
+    FolderCreateRequest,
+    FolderDetail,
+    FolderSortBy,
+    FolderUpdateRequest,
+)
 from .project_accesses import (
     CreateProjectAccessRequest,
     ProjectAccessActionResponse,
@@ -14,6 +26,16 @@ __all__ = [
     "AuthActionResponse",
     "AuthStatusResponse",
     "CreateProjectAccessRequest",
+    "FolderAction",
+    "FolderActionsFoldersBlock",
+    "FolderActionsProjectsBlock",
+    "FolderActionsRequest",
+    "FolderActionsResponse",
+    "FolderCard",
+    "FolderCreateRequest",
+    "FolderDetail",
+    "FolderSortBy",
+    "FolderUpdateRequest",
     "ProjectAccessActionResponse",
     "ProjectAccessResponse",
     "ProjectAccessSessionsResponse",

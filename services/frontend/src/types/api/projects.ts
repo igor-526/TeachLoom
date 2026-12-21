@@ -5,6 +5,7 @@ export type ProjectSortBy = "language" | "name" | "description";
 export type SortDir = "asc" | "desc";
 
 export type ProjectsQueryDto = {
+  folderId?: string | null;
   languages?: ProjectLanguage[];
   name?: string;
   description?: string;

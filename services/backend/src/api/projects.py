@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
@@ -6,7 +7,7 @@ from api.responses import UNAUTHORIZED_RESPONSE
 from core.schemas.api import ProjectCard, ProjectDetail, ProjectLanguage, ProjectSortBy, SortDir
 from core.services import ProjectsService
 from depends.auth import require_teacher_access
-from depends.services import get_projects_service
+from depends.services import get_projects_list_service, get_projects_service
 
 router = APIRouter(
     prefix="/projects",
@@ -17,8 +18,12 @@ router = APIRouter(
 
 
 @router.get("")
-def list_projects(
-    service: Annotated[ProjectsService, Depends(get_projects_service)],
+async def list_projects(
+    service: Annotated[ProjectsService, Depends(get_projects_list_service)],
+    folder_id: Annotated[
+        UUID | None,
+        Query(description="Папка, проекты которой нужно вернуть; без параметра — все проекты каталога (корень)"),
+    ] = None,
     language: Annotated[
         list[ProjectLanguage] | None,
         Query(description='Фильтр по языку занятия (повторяемый параметр, логика ИЛИ): "EN", "CN" или ""'),
@@ -40,7 +45,8 @@ def list_projects(
         Query(description="Направление сортировки: asc или desc (допустимо только вместе с sort_by)"),
     ] = None,
 ) -> list[ProjectCard]:
-    return service.list_projects(
+    return await service.list_projects(
+        folder_id=folder_id,
         languages=language,
         name=name,
         description=description,
@@ -50,7 +56,7 @@ def list_projects(
 
 
 @router.get("/{project_name}")
-def get_project(
+async def get_project(
     project_name: str, service: Annotated[ProjectsService, Depends(get_projects_service)]
 ) -> ProjectDetail:
-    return service.get_project(project_name)
+    return await service.get_project(project_name)

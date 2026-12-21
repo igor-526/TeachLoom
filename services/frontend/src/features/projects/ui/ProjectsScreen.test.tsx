@@ -6,7 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/AppProviders";
 import { formatDateTime } from "@/lib/date";
 import { server } from "@/test/msw";
+import { setTestUrl } from "@/test/navigation";
 import { ProjectsScreen } from "./ProjectsScreen";
+
+vi.mock("next/navigation", async () => {
+  const { navigationModule } = await import("@/test/navigation");
+  return navigationModule;
+});
+
+vi.mock("next/link", async () => {
+  const { TestLink } = await import("@/test/navigation");
+  return { default: TestLink };
+});
 
 const BASE = "http://api.test";
 
@@ -59,7 +70,9 @@ function renderScreen() {
 describe("ProjectsScreen", () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
+    setTestUrl("/");
     server.use(
+      http.get(`${BASE}/folders`, () => HttpResponse.json([])),
       http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
       http.get(`${BASE}/projects/alpha`, () => HttpResponse.json(ALPHA_DETAIL)),
       http.get(`${BASE}/projects/beta`, () =>

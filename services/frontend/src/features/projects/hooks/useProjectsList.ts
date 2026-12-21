@@ -44,11 +44,18 @@ export type UseProjectsFiltersResult = {
   sortDir: SortDir | null;
   appliedQuery: ProjectsQueryDto;
   isResetDisabled: boolean;
+  globalMode: boolean;
+  isGlobalSelection: boolean;
   setLanguages: (values: ProjectLanguage[]) => void;
   setName: (value: string) => void;
   setDescription: (value: string) => void;
   cycleSort: (column: ProjectSortBy) => void;
   reset: () => void;
+  toggleGlobalMode: () => void;
+};
+
+export type UseProjectsListOptions = {
+  enabled?: boolean;
 };
 
 function parseProjectsQueryKey(queryKey: string): ProjectsQueryDto | undefined {
@@ -56,12 +63,14 @@ function parseProjectsQueryKey(queryKey: string): ProjectsQueryDto | undefined {
     return undefined;
   }
   const params = new URLSearchParams(queryKey);
+  const folderId = params.get("folder_id") ?? undefined;
   const languages = params.getAll("language") as ProjectLanguage[];
   const name = params.get("name") ?? undefined;
   const description = params.get("description") ?? undefined;
   const sortBy = (params.get("sort_by") as ProjectSortBy | null) ?? null;
   const sortDir = (params.get("sort_dir") as SortDir | null) ?? null;
   return {
+    folderId,
     languages: languages.length > 0 ? languages : undefined,
     name,
     description,
@@ -78,6 +87,7 @@ export function useProjectsFilters(): UseProjectsFiltersResult {
   const [debouncedDescription, setDebouncedDescription] = useState("");
   const [sortBy, setSortBy] = useState<ProjectSortBy | null>(null);
   const [sortDir, setSortDir] = useState<SortDir | null>(null);
+  const [globalMode, setGlobalMode] = useState(false);
 
   const nameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const descriptionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -151,6 +161,16 @@ export function useProjectsFilters(): UseProjectsFiltersResult {
     setSortDir(null);
   }, []);
 
+  const toggleGlobalMode = useCallback(() => {
+    setGlobalMode((prev) => !prev);
+  }, []);
+
+  const hasAppliedFilter =
+    isEnumFilterActive(languages) ||
+    isTextFilterActive(debouncedName) ||
+    isTextFilterActive(debouncedDescription);
+  const isGlobalSelection = globalMode && hasAppliedFilter;
+
   const isResetDisabled =
     !isEnumFilterActive(languages) &&
     !isTextFilterActive(name) &&
@@ -176,20 +196,24 @@ export function useProjectsFilters(): UseProjectsFiltersResult {
     sortDir,
     appliedQuery,
     isResetDisabled,
+    globalMode,
+    isGlobalSelection,
     setLanguages,
     setName,
     setDescription,
     cycleSort,
     reset,
+    toggleGlobalMode,
   };
 }
 
 export function useProjectsList(
   query?: ProjectsQueryDto,
+  { enabled = true }: UseProjectsListOptions = {},
 ): UseProjectsListResult {
   const queryKey = buildProjectsQueryString(query);
   const [reloadToken, setReloadToken] = useState(0);
-  const requestKey = `${queryKey}|${reloadToken}`;
+  const requestKey = enabled ? `${queryKey}|${reloadToken}` : "";
   const [state, setState] = useState<ProjectsListState>({
     key: "",
     projects: [],
@@ -197,6 +221,9 @@ export function useProjectsList(
   });
 
   useEffect(() => {
+    if (!requestKey) {
+      return;
+    }
     const controller = new AbortController();
     const parsedQuery = parseProjectsQueryKey(queryKey);
 
@@ -226,6 +253,10 @@ export function useProjectsList(
   const reload = useCallback(() => {
     setReloadToken((prev) => prev + 1);
   }, []);
+
+  if (!requestKey) {
+    return { projects: [], loading: false, error: null, reload };
+  }
 
   const isPending = state.key !== requestKey;
 

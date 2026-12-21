@@ -29,6 +29,11 @@ OPERATIONS_WITH_401 = {
     ("get", "/teacher-entry/exchange"),
     ("post", "/access-sessions/ping"),
     ("get", "/projects/{project_name}/access-sessions"),
+    ("get", "/folders"),
+    ("post", "/folders"),
+    ("post", "/folders/actions"),
+    ("get", "/folders/{folder_id}"),
+    ("post", "/folders/{folder_id}"),
 }
 
 
