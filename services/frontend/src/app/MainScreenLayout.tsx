@@ -1,6 +1,6 @@
 "use client";
 
-import { ProjectOutlined } from "@ant-design/icons";
+import { ProjectOutlined, TeamOutlined } from "@ant-design/icons";
 import { Layout, Menu, type MenuProps } from "antd";
 import Image from "next/image";
 import Link from "next/link";
@@ -20,16 +20,16 @@ const NAV_ITEMS: MenuProps["items"] = [
     icon: <ProjectOutlined />,
     label: <Link href="/">Проекты</Link>,
   },
+  {
+    key: "students",
+    icon: <TeamOutlined />,
+    label: <Link href="/students">Ученики</Link>,
+  },
 ];
 
 function resolveSelectedKeys(pathname: string | null): string[] {
-  if (
-    !pathname ||
-    pathname === "/" ||
-    pathname === "/projects" ||
-    pathname.startsWith("/projects/")
-  ) {
-    return ["projects"];
+  if (pathname === "/students" || pathname?.startsWith("/students/")) {
+    return ["students"];
   }
   return ["projects"];
 }

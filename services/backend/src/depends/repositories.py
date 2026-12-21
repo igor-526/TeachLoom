@@ -16,6 +16,9 @@ from core.protocols.repositories import (
     FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     ProjectPlacementRepositoryProtocol,
+    StudentGroupMemberRepositoryProtocol,
+    StudentGroupRepositoryProtocol,
+    StudentRepositoryProtocol,
     TeacherEntryTicketRepositoryProtocol,
 )
 from repositories import (
@@ -23,6 +26,9 @@ from repositories import (
     FolderRepository,
     ProjectAccessRepository,
     ProjectPlacementRepository,
+    StudentGroupMemberRepository,
+    StudentGroupRepository,
+    StudentRepository,
     TeacherEntryTicketRepository,
 )
 from utils.database import get_session
@@ -56,3 +62,21 @@ def get_project_placement_repository(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> ProjectPlacementRepositoryProtocol:
     return ProjectPlacementRepository(session)
+
+
+def get_student_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> StudentRepositoryProtocol:
+    return StudentRepository(session)
+
+
+def get_student_group_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> StudentGroupRepositoryProtocol:
+    return StudentGroupRepository(session)
+
+
+def get_student_group_member_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> StudentGroupMemberRepositoryProtocol:
+    return StudentGroupMemberRepository(session)

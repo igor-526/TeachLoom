@@ -1,0 +1,79 @@
+.students-table.ant-table-wrapper .ant-table-tbody > tr.students-row--group > td {
+  background: var(--students-group-bg);
+}
+
+.students-table.ant-table-wrapper .ant-table-tbody > tr.students-row--clickable {
+  cursor: pointer;
+}
+
+.students-table.ant-table-wrapper .ant-table-tbody > tr.students-row--clickable:hover > td {
+  background: var(--students-hover-bg);
+}
+
+.students-table.ant-table-wrapper .ant-table-tbody > tr.students-row--clickable:focus-visible {
+  outline: 2px solid var(--students-focus-outline);
+  outline-offset: -2px;
+}
+
+.students-cell--student {
+  padding-left: 24px;
+  font-weight: 400;
+}
+
+.students-group-name {
+  font-weight: 600;
+}
+
+.student-members {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.student-members__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  max-height: 320px;
+  border: 1px solid var(--students-panel-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.student-members__panel--drop-target {
+  border-color: var(--students-drop-border);
+  background: var(--students-drop-bg);
+}
+
+.student-members__title {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--students-panel-border);
+}
+
+.student-members__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.student-members__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+  cursor: grab;
+}
+
+.student-members__item--dragging {
+  opacity: 0.5;
+}
+
+.student-members__empty {
+  padding: 8px 12px;
+}

@@ -9,6 +9,9 @@ from core.protocols.repositories import (
     FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     ProjectPlacementRepositoryProtocol,
+    StudentGroupMemberRepositoryProtocol,
+    StudentGroupRepositoryProtocol,
+    StudentRepositoryProtocol,
     TeacherEntryTicketRepositoryProtocol,
 )
 from core.protocols.utils import ProjectsReaderProtocol, SecurityProtocol
@@ -18,6 +21,8 @@ from core.services import (
     FolderService,
     ProjectAccessService,
     ProjectsService,
+    StudentGroupService,
+    StudentService,
     TeacherEntryService,
 )
 from depends.repositories import (
@@ -25,6 +30,9 @@ from depends.repositories import (
     get_folder_repository,
     get_project_access_repository,
     get_project_placement_repository,
+    get_student_group_member_repository,
+    get_student_group_repository,
+    get_student_repository,
     get_teacher_entry_ticket_repository,
 )
 from depends.utils import get_projects_reader, get_security
@@ -108,3 +116,19 @@ def get_teacher_entry_service(
         ticket_ttl_seconds=project_access_settings.teacher_ticket_ttl_seconds,
         auth_enabled=auth_settings.is_enabled,
     )
+
+
+def get_student_service(
+    student_repository: Annotated[StudentRepositoryProtocol, Depends(get_student_repository)],
+    group_repository: Annotated[StudentGroupRepositoryProtocol, Depends(get_student_group_repository)],
+    member_repository: Annotated[StudentGroupMemberRepositoryProtocol, Depends(get_student_group_member_repository)],
+) -> StudentService:
+    return StudentService(student_repository, group_repository, member_repository)
+
+
+def get_student_group_service(
+    group_repository: Annotated[StudentGroupRepositoryProtocol, Depends(get_student_group_repository)],
+    student_repository: Annotated[StudentRepositoryProtocol, Depends(get_student_repository)],
+    member_repository: Annotated[StudentGroupMemberRepositoryProtocol, Depends(get_student_group_member_repository)],
+) -> StudentGroupService:
+    return StudentGroupService(group_repository, student_repository, member_repository)

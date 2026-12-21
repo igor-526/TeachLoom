@@ -1,12 +1,25 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MainScreenLayout } from "./MainScreenLayout";
 
+const navigation = vi.hoisted(() => ({ pathname: "/" }));
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => navigation.pathname,
 }));
 
+function selectedMenuItems(): string[] {
+  const nav = screen.getByRole("navigation", { name: "Главное меню" });
+  return Array.from(nav.querySelectorAll(".ant-menu-item-selected")).map(
+    (item) => item.textContent ?? "",
+  );
+}
+
 describe("MainScreenLayout", () => {
+  beforeEach(() => {
+    navigation.pathname = "/";
+  });
+
   it("сохраняет заголовок с логотипом при смене содержимого", () => {
     const { rerender } = render(<MainScreenLayout>Первая</MainScreenLayout>);
     const heading = screen.getByRole("heading", { name: "TeachLoom" });
@@ -40,6 +53,27 @@ describe("MainScreenLayout", () => {
     expect(projectsLink.closest(".ant-menu-item")).toHaveClass(
       "ant-menu-item-selected",
     );
+  });
+
+  it("показывает пункты «Проекты» и «Ученики» в этом порядке", () => {
+    render(<MainScreenLayout>Контент</MainScreenLayout>);
+
+    const nav = screen.getByRole("navigation", { name: "Главное меню" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Проекты", "Ученики"]);
+    expect(links[1]).toHaveAttribute("href", "/students");
+  });
+
+  it.each([
+    ["/", "Проекты"],
+    ["/students", "Ученики"],
+    ["/students/x", "Ученики"],
+    ["/studentsx", "Проекты"],
+  ])("выделяет пункт меню по маршруту %s", (pathname, expected) => {
+    navigation.pathname = pathname;
+    render(<MainScreenLayout>Контент</MainScreenLayout>);
+
+    expect(selectedMenuItems()).toEqual([expected]);
   });
 
   it("располагает в шапке логотип, затем меню, затем слот действий последним", () => {

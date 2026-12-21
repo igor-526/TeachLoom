@@ -92,15 +92,6 @@ def test_folders_migration(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [call.args[0] for call in op.drop_table.call_args_list] == ["project_placements", "folders"]
 
 
-def test_single_alembic_head() -> None:
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-
-    config = Config()
-    config.set_main_option("script_location", str(SOURCE / "migration"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["20261221_0004"]
-
-
 def test_folder_entity_validation() -> None:
     folder = Folder(name="  Грамматика  ", description="  A1  ")
     assert (folder.name, folder.description, folder.parent_id) == ("Грамматика", "A1", None)

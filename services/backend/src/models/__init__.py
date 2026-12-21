@@ -2,6 +2,9 @@ from .access_sessions import access_sessions_table
 from .folders import folders_table
 from .project_accesses import project_accesses_table
 from .project_placements import project_placements_table
+from .student_group_members import student_group_members_table
+from .student_groups import student_groups_table
+from .students import students_table
 from .teacher_entry_tickets import teacher_entry_tickets_table
 
 __all__ = [
@@ -9,5 +12,8 @@ __all__ = [
     "folders_table",
     "project_accesses_table",
     "project_placements_table",
+    "student_group_members_table",
+    "student_groups_table",
+    "students_table",
     "teacher_entry_tickets_table",
 ]

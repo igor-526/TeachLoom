@@ -207,7 +207,7 @@ Playwright при падении выводит call log запросов (за�
   Порядок в шапке слева направо: заголовок `<h1>` с полным логотипом (`next/image`
   `/brand/logo_full.svg`, `alt="TeachLoom"`, высота 32 px, ссылка на `/`), сразу
   за ним `nav` «Главное меню» с `Menu mode="horizontal"` (`disabledOverflow`) и
-  пунктом «Проекты», затем слот действий `main-screen-actions-slot`, прижатый к
+  пунктами «Проекты» и «Ученики», затем слот действий `main-screen-actions-slot`, прижатый к
   правому краю (`margin-left: auto`). Бокового меню и режима сворачивания нет;
   новые разделы добавляются пунктами `NAV_ITEMS` верхнего меню.
 - **Ассеты:** эталоны лежат в `docs/branding/` — `logo_full.svg` (полный логотип,
@@ -225,3 +225,56 @@ Playwright при падении выводит call log запросов (за�
   (SVG-ассеты, квадратный знак без надписи, отсутствие `favicon.ico`),
   `e2e/smoke.spec.ts` (загрузка логотипа, `link[rel="icon"]` → `/icon.svg` с
   `image/svg+xml`, «Выйти» у правого края шапки).
+
+## Ученики (`012_listeners`)
+
+- **Маршрут и меню:** `src/app/students/page.tsx` монтирует
+  `@/features/students/app/page` (`StudentsScreen`). В `NAV_ITEMS` верхнего меню
+  второй пункт — «Ученики» (`TeamOutlined`, `/students`). Активный пункт
+  выбирается по маршруту: `/students` и вложенные пути — «Ученики», остальные —
+  «Проекты».
+- **Экран:** `TableViewLayout`; слева поиск «Поиск по ФИО» (`allowClear`, до 200
+  символов, локальное состояние, в URL не попадает), справа «Сбросить» (как у
+  проектов, неактивна при пустом поиске) и «Добавить» (`PlusOutlined`,
+  `aria-label="Добавить"`) с `Dropdown` «Ученик» / «Группа». Дерево —
+  `GET /students/tree` с debounce 300 мс; порядок строк берётся из ответа без
+  пересортировки. Таблица — одна колонка без шапки (`showHeader={false}`), без
+  сортировок, фильтров и колонки действий; строка группы (включая «Без группы») —
+  наименование полужирным и число учеников секции в скобках: «Английский A1 (3)»;
+  строки учеников — ФИО «Фамилия Имя О.» (без фамилии — «Имя О.») обычным
+  начертанием с отступом 24 px. Ключ строки ученика —
+  `<group_id | ungrouped>:<student_id>`, ученик из нескольких групп выводится в
+  каждой. Группа и ученик открываются нажатием на всю строку (`onRow`):
+  `students-row--clickable`, указатель, подсветка, `role="button"`, `tabIndex=0`,
+  Enter и пробел; кнопок и ссылок в строках нет. Строка «Без группы»
+  (`group_id = null`) не кликабельна. Пустой ответ при поиске — «Ученики не найдены»;
+  ошибка загрузки — `Alert` с «Повторить».
+- **Модалки:** `StudentFormModal` (поля «Фамилия», «Имя»*, «Отчество»,
+  «Комментарий», «Группы» — `Select mode="multiple"` из `GET /student-groups`,
+  пустой выбор — «Без группы») и `StudentGroupFormModal` (ширина 880 px,
+  «Наименование»*, «Комментарий», «Состав»). Один компонент на создание и
+  изменение; «Удалить» — только в режиме изменения, с подтверждением
+  `modal.confirm` («Он будет исключён из всех групп» / «Ученики останутся в
+  базе»). Длины проверяются Zod до отправки, `400` показывается `detail` в модалке.
+  Если запись уже удалена (`404`), модалка показывает сообщение, а при закрытии
+  дерево перезапрашивается. После сохранения или удаления модалка закрывается,
+  дерево перезапрашивается с текущим поиском.
+- **Редактор состава** (`GroupMembersEditor`, хук `useGroupMembers`): общая строка
+  поиска и две панели «В группе (N)» / «Не в группе (M)», N и M — полные числа без
+  учёта поиска, ученики — в порядке `GET /students`. Перенос — нативный HTML5 DnD
+  (цель — противоположная панель, подсветка `student-members__panel--drop-target`)
+  и кнопки-стрелки («Исключить из группы» / «Добавить в группу» в `aria-label`).
+  Изменения локальны до «Сохранить», который отправляет один
+  `POST /student-groups[/{id}]` с итоговым `student_ids`.
+- **Поиск:** `matchesStudentSearch` повторяет правило backend: без учёта регистра,
+  «ё» = «е», каждое слово запроса — подстрока фамилии, имени или отчества. Примеры
+  в `services/students.test.ts` совпадают с backend-тестами.
+- **Данные:** типы `src/types/api/students.ts`, `src/types/api/studentGroups.ts`,
+  `src/types/ui/studentsTable.ts`; сервисы `features/students/services/students.ts`
+  и `studentGroups.ts` (Zod-схемы с `satisfies z.ZodType<Dto>`, `formatStudentName`,
+  `buildStudentsTreeRows`, `splitGroupMembers`); хуки `useStudentsTree`,
+  `useStudentEditor`, `useStudentGroupEditor`, `useGroupMembers`.
+- **Тесты:** `services/*.test.ts`, `hooks/studentsHooks.test.ts`,
+  `ui/StudentsScreen.test.tsx` (рендер с `ConfigProvider theme={{ token: { motion:
+  false } }}`, перетаскивание — `fireEvent.dragStart/dragOver/drop`),
+  `src/app/MainScreenLayout.test.tsx` (порядок пунктов и выделение по маршруту).

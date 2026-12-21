@@ -18,6 +18,19 @@ from .project_accesses import (
     ProjectAccessResponse,
 )
 from .projects import ProjectCard, ProjectChange, ProjectDetail, ProjectLanguage, ProjectSortBy, SortDir
+from .student_groups import (
+    StudentGroupCard,
+    StudentGroupDeleteResponse,
+    StudentGroupDetail,
+    StudentGroupWriteRequest,
+)
+from .students import (
+    StudentCard,
+    StudentDeleteResponse,
+    StudentDetail,
+    StudentTreeSection,
+    StudentWriteRequest,
+)
 from .teacher_entry import TeacherEntryResponse
 
 __all__ = [
@@ -45,6 +58,15 @@ __all__ = [
     "ProjectLanguage",
     "ProjectSortBy",
     "SortDir",
+    "StudentCard",
+    "StudentDeleteResponse",
+    "StudentDetail",
+    "StudentGroupCard",
+    "StudentGroupDeleteResponse",
+    "StudentGroupDetail",
+    "StudentGroupWriteRequest",
+    "StudentTreeSection",
+    "StudentWriteRequest",
     "TeacherEntryResponse",
     "TeacherLoginRequest",
 ]

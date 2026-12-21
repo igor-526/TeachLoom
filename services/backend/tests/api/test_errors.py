@@ -34,6 +34,17 @@ OPERATIONS_WITH_401 = {
     ("post", "/folders/actions"),
     ("get", "/folders/{folder_id}"),
     ("post", "/folders/{folder_id}"),
+    ("get", "/students"),
+    ("post", "/students"),
+    ("get", "/students/tree"),
+    ("get", "/students/{student_id}"),
+    ("post", "/students/{student_id}"),
+    ("delete", "/students/{student_id}"),
+    ("get", "/student-groups"),
+    ("post", "/student-groups"),
+    ("get", "/student-groups/{group_id}"),
+    ("post", "/student-groups/{group_id}"),
+    ("delete", "/student-groups/{group_id}"),
 }
 
 
