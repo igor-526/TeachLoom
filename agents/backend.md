@@ -62,7 +62,9 @@ frontend compose/Dockerfile, CORS и frontend skills/инструкции. Пр�
 - SQL храните в файлах репозиториев, без отдельных helper-модулей запросов (`_queries`).
   Файлы репозиториев именуйте с суффиксом `_repository`; исключение — `abstract_repository.py`.
 - Одна сессия на HTTP-запрос: все фабрики репозиториев в `depends/repositories.py`
-  принимают `Depends(get_session)`. Запрещён отдельный `SessionFactory()` в `depends/`.
+  принимают `Depends(get_session, scope="function")`: `commit` завершается до отправки
+  ответа, а единый scope во всех фабриках не даёт двух сессий на запрос.
+  Запрещён отдельный `SessionFactory()` в `depends/`.
 - `depends/services.py` — только фабрики сервисов; `depends/repositories.py` —
   только фабрики репозиториев; DI-фабрики утилит/инфраструктурных адаптеров
   группируются в `depends/utils.py`, их протоколы — в пакете `core/protocols/utils/`

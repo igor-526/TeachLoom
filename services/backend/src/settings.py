@@ -61,6 +61,13 @@ class ProjectAccessSettings(BaseSettings):
         ge=10,
         le=600,
     )
+    # Нижняя граница оставляет запас к интервалу пинга heartbeat (60 с).
+    access_session_ttl_minutes: int = Field(
+        default=30,
+        alias="ACCESS_SESSION_TTL_MINUTES",
+        ge=5,
+        le=1440,
+    )
 
     @field_validator("presentations_base_url")
     @classmethod

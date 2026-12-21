@@ -30,11 +30,12 @@ async def verify_project_access(
     tl_project_access: Annotated[str | None, Cookie()] = None,
 ) -> ProjectAccessActionResponse:
     is_teacher = auth_service.verify_presentations_token(tl_teacher_session)
-    grant = await service.verify_access(
+    result = await service.verify_access(
         original_uri=x_original_uri,
         is_teacher=is_teacher,
         access_cookie=tl_project_access,
     )
+    grant = result.cookie_grant
     if grant is not None:
         response.set_cookie(
             key=PROJECT_ACCESS_COOKIE,
@@ -46,6 +47,8 @@ async def verify_project_access(
             max_age=grant.max_age,
         )
     response.headers["Cache-Control"] = NO_STORE_HEADER
+    # Срок кэша решения в nginx; путь 401 идёт через обработчик исключений и этого заголовка не получает.
+    response.headers["X-Accel-Expires"] = str(result.cache_ttl_seconds)
     return ProjectAccessActionResponse()
 
 
@@ -54,12 +57,12 @@ async def verify_project_access(
     dependencies=[Depends(require_teacher_access)],
     responses=UNAUTHORIZED_RESPONSE,
 )
-async def delete_project_access(
+async def revoke_project_access(
     access_id: UUID,
     response: Response,
     service: Annotated[ProjectAccessService, Depends(get_project_access_service)],
 ) -> ProjectAccessActionResponse:
-    result = await service.delete_access(access_id)
+    result = await service.revoke_access(access_id)
     response.headers["Cache-Control"] = NO_STORE_HEADER
     return result
 

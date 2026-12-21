@@ -6,8 +6,8 @@ import {
   copyTextToClipboard,
   createProjectAccess,
   createTeacherEntry,
-  deleteProjectAccess,
   listProjectAccesses,
+  revokeProjectAccess,
 } from "./projectAccess";
 import { InvalidResponseError } from "./projects";
 
@@ -39,7 +39,7 @@ describe("projectAccess service", () => {
     delete process.env.NEXT_PUBLIC_API_BASE_URL;
   });
 
-  it("выполняет list/create/delete и createTeacherEntry с кодированием project_name", async () => {
+  it("выполняет list/create/отзыв (DELETE) и createTeacherEntry с кодированием project_name", async () => {
     server.use(
       http.get(`${BASE}/projects/:name/accesses`, ({ params }) => {
         expect(params.name).toBe("demo 1");
@@ -61,7 +61,7 @@ describe("projectAccess service", () => {
     expect(
       await createProjectAccess("demo 1", { name: "Группа А", duration_hours: 24 }),
     ).toEqual(SAMPLE_ACCESS);
-    expect(await deleteProjectAccess(SAMPLE_ACCESS.id)).toEqual({ status: "ok" });
+    expect(await revokeProjectAccess(SAMPLE_ACCESS.id)).toEqual({ status: "ok" });
     expect(await createTeacherEntry("demo 1")).toEqual({
       url: "https://slides.example.com/_auth/teacher?ticket=t1",
     });

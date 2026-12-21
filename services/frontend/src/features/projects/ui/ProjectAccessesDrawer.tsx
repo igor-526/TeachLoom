@@ -1,6 +1,10 @@
 "use client";
 
-import { CopyOutlined, DeleteOutlined } from "@ant-design/icons";
+import {
+  BarChartOutlined,
+  CopyOutlined,
+  StopOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   App,
@@ -24,7 +28,8 @@ type ProjectAccessesDrawerProps = {
   error: string | null;
   onClose: () => void;
   onReload: () => void;
-  onDelete: (accessId: string) => Promise<void>;
+  onRevoke: (accessId: string) => Promise<void>;
+  onOpenStatistics: () => void;
 };
 
 export function ProjectAccessesDrawer({
@@ -35,7 +40,8 @@ export function ProjectAccessesDrawer({
   error,
   onClose,
   onReload,
-  onDelete,
+  onRevoke,
+  onOpenStatistics,
 }: ProjectAccessesDrawerProps) {
   const { message, modal } = App.useApp();
 
@@ -51,19 +57,20 @@ export function ProjectAccessesDrawer({
     [message],
   );
 
-  const handleConfirmDelete = useCallback(
+  const handleConfirmRevoke = useCallback(
     (record: ProjectAccessDto) => {
       const label = record.name?.trim() ? `«${record.name.trim()}»` : "без названия";
       modal.confirm({
-        title: "Удалить доступ?",
-        content: `Ссылка ${label} перестанет работать сразу после удаления.`,
-        okText: "Удалить",
+        title: "Отозвать доступ?",
+        // Решение проверки доступа кэшируется в nginx до 5 минут.
+        content: `Ссылка ${label} перестанет открываться в течение 5 минут. История посещений сохранится.`,
+        okText: "Отозвать доступ",
         okButtonProps: { danger: true },
         cancelText: "Отмена",
-        onOk: () => onDelete(record.id),
+        onOk: () => onRevoke(record.id),
       });
     },
-    [modal, onDelete],
+    [modal, onRevoke],
   );
 
   const columns: TableColumnsType<ProjectAccessDto> = useMemo(
@@ -100,16 +107,16 @@ export function ProjectAccessesDrawer({
               onClick={() => void handleCopy(record.url)}
             />
             <IconButton
-              tooltip="Удалить"
-              icon={<DeleteOutlined />}
+              tooltip="Отозвать доступ"
+              icon={<StopOutlined />}
               danger
-              onClick={() => handleConfirmDelete(record)}
+              onClick={() => handleConfirmRevoke(record)}
             />
           </Space>
         ),
       },
     ],
-    [handleConfirmDelete, handleCopy],
+    [handleConfirmRevoke, handleCopy],
   );
 
   return (
@@ -120,6 +127,11 @@ export function ProjectAccessesDrawer({
       destroyOnHidden
       onClose={onClose}
       title={projectTitle ? `Доступы: ${projectTitle}` : "Доступы"}
+      extra={
+        <Button icon={<BarChartOutlined />} onClick={onOpenStatistics}>
+          Статистика
+        </Button>
+      }
     >
       {error ? (
         <Alert

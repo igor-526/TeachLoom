@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ConfigProvider } from "antd";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/AppProviders";
@@ -209,6 +210,57 @@ describe("ProjectsScreen", () => {
     expect(
       await screen.findByText("Поделиться: Проект Альфа"),
     ).toBeInTheDocument();
+  });
+
+  it("открывает окно «Статистика» из Drawer «Доступы» и закрывает его вместе с Drawer", async () => {
+    const user = userEvent.setup();
+    const requested: URL[] = [];
+    server.use(
+      http.get(`${BASE}/projects/alpha/access-sessions`, ({ request }) => {
+        requested.push(new URL(request.url));
+        return HttpResponse.json([]);
+      }),
+    );
+    // В jsdom не наступает transitionend, и без отключения анимаций закрытый Modal остаётся видимым.
+    render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <ProjectsScreen />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+
+    await screen.findByText("Описание Альфы");
+    await user.click(screen.getAllByRole("button", { name: "Доступы" })[0]!);
+    const drawer = await screen.findByRole("dialog");
+    expect(drawer).toHaveTextContent("Доступы: Проект Альфа");
+    expect(within(drawer).getByRole("button", { name: /Статистика/ })).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole("button", { name: /Статистика/ }));
+    expect(await screen.findByText("Статистика: Проект Альфа")).toBeInTheDocument();
+    expect(
+      await screen.findByText("За выбранный период посещений нет"),
+    ).toBeInTheDocument();
+    expect(requested).toHaveLength(1);
+    expect(requested[0]!.searchParams.get("from")).toMatch(/Z$/);
+    expect(requested[0]!.searchParams.get("to")).toMatch(/Z$/);
+
+    const statistics = screen
+      .getByText("Статистика: Проект Альфа")
+      .closest(".ant-modal") as HTMLElement;
+    await user.click(statistics.querySelector(".ant-modal-close") as HTMLElement);
+    await waitFor(() => {
+      const dialogs = screen.getAllByRole("dialog");
+      expect(dialogs).toHaveLength(1);
+      expect(dialogs[0]).toHaveTextContent("Доступы: Проект Альфа");
+    });
+
+    await user.click(within(drawer).getByRole("button", { name: /Статистика/ }));
+    expect(await screen.findByText("Статистика: Проект Альфа")).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("button", { name: "Закрыть" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
   });
 
   it("открывает Drawer шириной 50% справа по клику на строку, выводит все поля и закрывается", async () => {

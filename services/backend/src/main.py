@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from api.access_sessions import router as access_sessions_router
 from api.auth import router as auth_router
 from api.project_accesses import router as project_accesses_router
 from api.projects import router as projects_router
@@ -53,6 +54,7 @@ app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(project_accesses_router)
 app.include_router(teacher_entry_router)
+app.include_router(access_sessions_router)
 
 app.add_middleware(
     CORSMiddleware,

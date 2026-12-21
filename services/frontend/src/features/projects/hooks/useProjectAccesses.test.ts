@@ -60,11 +60,11 @@ describe("useProjectAccesses", () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it("поддерживает createAccess и deleteAccess", async () => {
+  it("поддерживает createAccess и revokeAccess", async () => {
     vi.spyOn(service, "listProjectAccesses").mockResolvedValue([ACCESS_A]);
     const created: ProjectAccessDto = { ...ACCESS_A, id: "a2", name: "Новый" };
     vi.spyOn(service, "createProjectAccess").mockResolvedValue(created);
-    vi.spyOn(service, "deleteProjectAccess").mockResolvedValue({ status: "ok" });
+    vi.spyOn(service, "revokeProjectAccess").mockResolvedValue({ status: "ok" });
 
     const { result } = renderHook(() => useProjectAccesses("alpha"));
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -75,8 +75,9 @@ describe("useProjectAccesses", () => {
     expect(result.current.accesses.map((i) => i.id)).toEqual(["a2", "a1"]);
 
     await act(async () => {
-      await result.current.deleteAccess("a1");
+      await result.current.revokeAccess("a1");
     });
+    expect(service.revokeProjectAccess).toHaveBeenCalledWith("a1");
     expect(result.current.accesses.map((i) => i.id)).toEqual(["a2"]);
   });
 });

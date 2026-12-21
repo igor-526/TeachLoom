@@ -75,6 +75,15 @@ make -C services/backend test-infra
   без `422` в OpenAPI и без traceback при любом `DEBUG` (`401` также добавляет
   заголовок `Cache-Control: no-store` и документируется на маршрутах, которые
   его возвращают).
+- Транзакция БД: одна `AsyncSession` на запрос (`utils.database.get_session`),
+  `commit` завершается **до** отправки начала ответа клиенту, поэтому следующий
+  запрос без паузы (вход по `?token=` сразу после создания ссылки, повторный пинг)
+  видит изменения. Исключение маршрута откатывает транзакцию; сбой `commit` даёт
+  `500` со строковым `detail`, а не успешный ответ с потерянными данными.
+  Поэтому каждая фабрика в `depends/repositories.py`, включая новые, подключает
+  сессию через `Depends(get_session, scope="function")`: при scope по умолчанию
+  (`request`) FastAPI закрывает зависимость уже после отправки ответа, а scope
+  входит в ключ кэша зависимости — смешение форм даёт две сессии на запрос.
 - `GET /health` → `200 {"status": "ok"}` (см. [api-health.md](api-health.md)).
 - CORS по умолчанию разрешает `http://localhost:3400`, `http://127.0.0.1:3400`,
   `http://localhost:3401`, `http://127.0.0.1:3401` с `allow_credentials=True`.
@@ -205,10 +214,11 @@ curl -sS "http://127.0.0.1:8400/projects/cn_2026-12-16_new_year_kitchen"
 
 - `PRESENTATIONS_BASE_URL` — базовый URL сервера презентаций (`http://` или `https://`, завершающие `/` удаляются, по умолчанию `http://127.0.0.1:8480`).
 - `TEACHER_TICKET_TTL_SECONDS` — TTL одноразового тикета входа преподавателя в секундах (по умолчанию `60`, диапазон `10..600`).
+- `ACCESS_SESSION_TTL_MINUTES` — время жизни сессии просмотра от последнего пинга в минутах (по умолчанию `30`, диапазон `5..1440`). Пинг позже этого срока открывает новую сессию.
 
 ### Таблицы БД (миграция `20261218_0002_project_accesses`)
 
-- `project_accesses` — ссылки доступа учеников (`id`, `project_name`, `name`, уникальный `token`, `expires_at`, `created_at`, `updated_at`). Истёкшие записи сохраняются для истории без автоудаления.
+- `project_accesses` — ссылки доступа учеников (`id`, `project_name`, `name`, уникальный `token`, `expires_at`, `created_at`, `updated_at`). Истёкшие и отозванные записи сохраняются для истории без автоудаления.
 - `teacher_entry_tickets` — одноразовые тикеты входа преподавателя (`id`, уникальный SHA-256 `ticket_hash`, `project_name`, `expires_at`, `used_at`, `created_at`, `updated_at`).
 
 ### Маршруты API
@@ -216,9 +226,29 @@ curl -sS "http://127.0.0.1:8400/projects/cn_2026-12-16_new_year_kitchen"
 - `GET /projects` и `GET /projects/{project_name}` дополнительно возвращают каноническое поле `presentation_url` (`<PRESENTATIONS_BASE_URL>/<encoded_project_name>/`), перезаписывающее одноимённое поле из `meta.json`.
 - `GET /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — список только активных доступов (`expires_at IS NULL OR expires_at > now()`), новых сверху. Каждый элемент содержит готовое поле `url` без сырого `token`, а даты `created_at` и `expires_at` нормализуются в UTC с суффиксом `Z`.
 - `POST /projects/{project_name}/accesses` (защищённый, `Cache-Control: no-store`) — создание доступа (`{"name": str | null, "duration_hours": int | null}`, `duration_hours` в диапазоне `1..87600`, `null` = бессрочно).
-- `DELETE /project-accesses/{access_id}` (защищённый, `Cache-Control: no-store`) — отзыв (удаление) доступа по UUID.
+- `DELETE /project-accesses/{access_id}` (защищённый, `Cache-Control: no-store`) — отзыв доступа по UUID: запись не удаляется, а получает `expires_at = now` (вместе с `updated_at`), поэтому ссылка пропадает из списка активных, а её история посещений сохраняется. Ответ `200 {"status": "ok"}`; отсутствующая, уже отозванная или истёкшая ссылка → `404` без изменения `expires_at`.
 - `POST /projects/{project_name}/teacher-entry` (защищённый, `Cache-Control: no-store`) — выдача одноразового URL `<PRESENTATIONS_BASE_URL>/_auth/teacher?ticket=<raw>` (при отключённой защите — чистый `presentation_url` без записи в БД).
 - `GET /teacher-entry/exchange?ticket=...` (внутренний для `presentations-nginx`) — атомарно погашает тикет, выставляет host-only cookie `tl_teacher_session` (stateless JWT `token_type="presentations_teacher"`, TTL = `REFRESH_TOKEN_EXPIRES_IN_DAYS`) и возвращает `302` на `/<encoded_project_name>/`.
-- `GET /project-accesses/verify` (внутренний для `nginx auth_request`) — проверяет `X-Original-URI` (отклоняет `/`, `/index.html`, `meta.json`, dotfiles и `.`/`..`) и cookie `tl_teacher_session` / `tl_project_access` или `?token=`. При валидном `?token=` выставляет host-only cookie `tl_project_access` с `Path=/<encoded_project_name>/`.
+- `GET /project-accesses/verify` (внутренний для `nginx auth_request`) — проверяет `X-Original-URI` (отклоняет `/`, `/index.html`, `meta.json`, dotfiles, `.`/`..` и зарезервированное имя проекта `_tl`) и cookie `tl_teacher_session` / `tl_project_access` или `?token=`. При валидном `?token=` выставляет host-only cookie `tl_project_access` с `Path=/<encoded_project_name>/`.
+  - Успешный ответ `200` содержит `X-Accel-Expires` — срок кэша решения в nginx в секундах: `300` для преподавателя и бессрочной ссылки, `min(300, целых секунд до истечения)` для временной ссылки, `0` для входа по `?token=` (ответ с `Set-Cookie` не кэшируется). Ответ `401` заголовка не содержит и не кэшируется.
+  - **Задержка отзыва:** nginx кэширует решение `200` до 5 минут, поэтому отозванная или истёкшая ссылка может открываться ещё до 5 минут. Прямой вызов `verify` отказывает сразу.
 
 Подробности настройки `presentations-nginx` см. в [presentations-nginx.md](./presentations-nginx.md).
+
+## Сессии просмотра (`009_access_analytics`)
+
+### Таблица БД (миграция `20261221_0003_access_sessions`)
+
+- `access_sessions` — сессии просмотра проекта по ссылке ученика: `id`, `project_access_id` (FK на `project_accesses.id`, `ON DELETE RESTRICT`), `started_at`, `last_seen_at`, `first_ip`/`last_ip` (`String(45)`, IPv4/IPv6), `user_agent` (`String(512)`, обрезается), `ping_count`. Индекс `(project_access_id, last_seen_at)`. Хранение бессрочное, автоочистки нет.
+- Откат: `alembic downgrade 20261218_0002` удаляет только индекс и таблицу `access_sessions`.
+
+### Маршруты API
+
+- `POST /access-sessions/ping` (внутренний для `presentations-nginx`, проксируется с `POST /<project>/_tl/ping`, `Cache-Control: no-store`) — пинг скрипта heartbeat. Читает `X-Original-URI` (форма `/<project>/_tl/ping`; `_tl`, dotfiles и `..` отклоняются), `X-Real-IP`, `User-Agent` и cookie `tl_project_access`, `tl_teacher_session`, `tl_session`. Правила:
+  - преподаватель (валидный `tl_teacher_session`) и режим без парольной защиты не учитываются: `200` без записи в БД и без cookie;
+  - отсутствующая, неизвестная, истёкшая/отозванная или чужая (другой проект) cookie ссылки → `401`;
+  - валидная cookie `tl_session` той же ссылки с `last_seen_at` моложе `ACCESS_SESSION_TTL_MINUTES` → атомарное продление (`last_seen_at`, `last_ip`, `ping_count + 1`), `200` без `Set-Cookie`;
+  - иначе (нет cookie, невалидный UUID, сессия протухла или принадлежит другой ссылке) → новая запись и `Set-Cookie: tl_session=<uuid>; Path=/<encoded_project_name>/; HttpOnly; SameSite=lax` (без `Max-Age`, `Secure` — как у остальных cookie).
+  - Ответ: `200 {"status": "ok"}`.
+- `GET /projects/{project_name}/access-sessions?from=...&to=...` (защищённый, `Cache-Control: no-store`) — сессии всех ссылок проекта (включая истёкшие и отозванные), пересекающиеся с полуинтервалом `[from, to)`. `from`/`to` — ISO 8601 с часовым поясом; без пояса, `from >= to` или период больше 366 дней → `400`. Ответ — массив `{access_id, access_name, access_created_at, sessions: [{id, started_at, last_seen_at, duration_seconds, first_ip, last_ip, user_agent, ping_count}]}` в порядке ссылок (новые сверху), сессии по `started_at`; ссылки без сессий в периоде пропускаются, даты — UTC с суффиксом `Z`. Неизвестный проект → `[]`.
+- При отключённой парольной защите статистика пустая: ученики не получают cookie ссылки.

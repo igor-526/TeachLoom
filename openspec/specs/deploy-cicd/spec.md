@@ -53,3 +53,15 @@
 #### Scenario: Разделение SAN сертификатов инстанса eashesterikova
 - **WHEN** проверяются сертификаты инстанса `eashesterikova`
 - **THEN** сертификат `eashesterikova-app` покрывает `teachloom.devil-on-the-wheel.ru` и `api.teachloom.devil-on-the-wheel.ru`, а сертификат `eashesterikova-pres` покрывает только `tloom-pres.devil-on-the-wheel.ru`
+
+### Requirement: Кэш проверки доступа, heartbeat и пинг в системном nginx
+
+Инструкция деплоя SHALL описывать для `server`-блока домена презентаций каждого инстанса то же поведение, что и в Docker: каталог `proxy_cache` проверки доступа, кэш `/_auth/verify` до 5 минут, раздачу `/var/www/teachloom/heartbeat.js` по `/_tl/heartbeat.js`, внедрение скрипта через `sub_filter` перед `</html>`, проксирование `/<project>/_tl/ping` на backend инстанса с `limit_req` и резерв `/_tl`. Имена зон MUST быть уникальны для инстанса.
+
+#### Scenario: Несколько инстансов на одном сервере
+- **WHEN** на сервере настроены два инстанса по инструкции `docs/instructions/deploy.md`
+- **THEN** у каждого свои `keys_zone` кэша и зона `limit_req` с префиксом инстанса, общие `map` объявлены один раз, и `sudo nginx -t` завершается успешно
+
+#### Scenario: Обновление инстанса с новой таблицей сессий
+- **WHEN** `deploy.sh` обновляет инстанс до версии с этим изменением
+- **THEN** одноразовая миграция создаёт таблицу `access_sessions`, а nginx инстанса после применения конфигурации из инструкции отдаёт `/_tl/heartbeat.js` и проксирует пинг на `127.0.0.1:<BACKEND_PORT>`

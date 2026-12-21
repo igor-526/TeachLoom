@@ -5,12 +5,23 @@ from typing import Annotated
 from fastapi import Depends
 
 from core.protocols.repositories import (
+    AccessSessionRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     TeacherEntryTicketRepositoryProtocol,
 )
 from core.protocols.utils import ProjectsReaderProtocol, SecurityProtocol
-from core.services import AuthService, ProjectAccessService, ProjectsService, TeacherEntryService
-from depends.repositories import get_project_access_repository, get_teacher_entry_ticket_repository
+from core.services import (
+    AccessSessionService,
+    AuthService,
+    ProjectAccessService,
+    ProjectsService,
+    TeacherEntryService,
+)
+from depends.repositories import (
+    get_access_session_repository,
+    get_project_access_repository,
+    get_teacher_entry_ticket_repository,
+)
 from depends.utils import get_projects_reader, get_security
 from settings import auth_settings, project_access_settings
 
@@ -36,6 +47,17 @@ def get_project_access_service(
         repository=repository,
         projects_reader=projects_reader,
         presentations_base_url=project_access_settings.presentations_base_url,
+    )
+
+
+def get_access_session_service(
+    session_repository: Annotated[AccessSessionRepositoryProtocol, Depends(get_access_session_repository)],
+    access_repository: Annotated[ProjectAccessRepositoryProtocol, Depends(get_project_access_repository)],
+) -> AccessSessionService:
+    return AccessSessionService(
+        session_repository=session_repository,
+        access_repository=access_repository,
+        session_ttl_minutes=project_access_settings.access_session_ttl_minutes,
     )
 
 

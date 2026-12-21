@@ -26,6 +26,15 @@ class ProjectAccessRepository(AbstractRepository[ProjectAccess]):
         rows = await self.session.execute(stmt)
         return [self.entity.model_validate(dict(row)) for row in rows.mappings().all()]
 
+    async def list_by_project_name(self, project_name: str) -> list[ProjectAccess]:
+        stmt = (
+            select(self.table)
+            .where(self.table.c.project_name == project_name)
+            .order_by(self.table.c.created_at.desc())
+        )
+        rows = await self.session.execute(stmt)
+        return [self.entity.model_validate(dict(row)) for row in rows.mappings().all()]
+
     async def get_by_token(self, token: str) -> ProjectAccess | None:
         stmt = select(self.table).where(self.table.c.token == token)
         row = await self.session.execute(stmt)

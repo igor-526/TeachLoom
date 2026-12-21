@@ -31,9 +31,10 @@ describe("ProjectAccessesDrawer", () => {
     vi.restoreAllMocks();
   });
 
-  it("рендерит 4 колонки, «—», «Бессрочно», копирование и удаление с подтверждением", async () => {
+  it("рендерит 4 колонки, «—», «Бессрочно», копирование и отзыв доступа с подтверждением", async () => {
     const user = userEvent.setup();
-    const onDelete = vi.fn().mockResolvedValue(undefined);
+    const onRevoke = vi.fn().mockResolvedValue(undefined);
+    const onOpenStatistics = vi.fn();
     vi.spyOn(service, "copyTextToClipboard").mockResolvedValue(true);
 
     render(
@@ -46,7 +47,8 @@ describe("ProjectAccessesDrawer", () => {
           error={null}
           onClose={vi.fn()}
           onReload={vi.fn()}
-          onDelete={onDelete}
+          onRevoke={onRevoke}
+          onOpenStatistics={onOpenStatistics}
         />
       </AppProviders>,
     );
@@ -76,31 +78,45 @@ describe("ProjectAccessesDrawer", () => {
     await user.click(copyButtons[0]!);
     expect(service.copyTextToClipboard).toHaveBeenCalledWith(ACCESSES[0]!.url);
 
-    // Удаление: отмена не вызывает onDelete.
-    const deleteButtons = within(dialog).getAllByRole("button", {
-      name: "Удалить",
+    // Отзыв: отмена не вызывает onRevoke.
+    const revokeButtons = within(dialog).getAllByRole("button", {
+      name: "Отозвать доступ",
     });
-    expect(deleteButtons[0]).toHaveClass("ant-btn-dangerous");
-    await user.click(deleteButtons[0]!);
+    expect(revokeButtons[0]).toHaveClass("ant-btn-dangerous");
+    await user.click(revokeButtons[0]!);
+    await waitFor(() =>
+      expect(document.querySelector(".ant-modal-confirm-title")).toHaveTextContent(
+        "Отозвать доступ?",
+      ),
+    );
+    const firstConfirm = document.querySelector(".ant-modal-confirm") as HTMLElement;
+    expect(firstConfirm.querySelector(".ant-modal-confirm-content")).toHaveTextContent(
+      "Ссылка «Группа 1» перестанет открываться в течение 5 минут. История посещений сохранится.",
+    );
+    expect(firstConfirm.textContent).not.toMatch(/Удалить|удален/i);
     const confirmCancel = await screen.findByRole("button", { name: "Отмена" });
     await user.click(confirmCancel);
-    expect(onDelete).not.toHaveBeenCalled();
+    expect(onRevoke).not.toHaveBeenCalled();
 
-    // Подтверждение вызывает onDelete.
-    await user.click(deleteButtons[0]!);
+    // Подтверждение вызывает onRevoke.
+    await user.click(revokeButtons[0]!);
     await waitFor(() => {
       const titles = document.querySelectorAll(".ant-modal-confirm-title");
       expect(titles.length).toBeGreaterThanOrEqual(2);
     });
     const confirmModals = document.querySelectorAll(".ant-modal-confirm");
     const modalRoot = confirmModals[confirmModals.length - 1] as HTMLElement;
-    await user.click(within(modalRoot).getByRole("button", { name: "Удалить" }));
-    await waitFor(() => expect(onDelete).toHaveBeenCalledWith("1"));
+    await user.click(within(modalRoot).getByRole("button", { name: "Отозвать доступ" }));
+    await waitFor(() => expect(onRevoke).toHaveBeenCalledWith("1"));
+
+    await user.click(within(dialog).getByRole("button", { name: /Статистика/ }));
+    expect(onOpenStatistics).toHaveBeenCalledTimes(1);
   });
 
-  it("показывает пустое состояние и состояние ошибки с кнопкой «Повторить»", async () => {
+  it("показывает пустое состояние и ошибку с «Повторить», «Статистика» доступна в обоих", async () => {
     const user = userEvent.setup();
     const onReload = vi.fn();
+    const onOpenStatistics = vi.fn();
 
     const { rerender } = render(
       <AppProviders>
@@ -112,11 +128,14 @@ describe("ProjectAccessesDrawer", () => {
           error={null}
           onClose={vi.fn()}
           onReload={onReload}
-          onDelete={vi.fn()}
+          onRevoke={vi.fn()}
+          onOpenStatistics={onOpenStatistics}
         />
       </AppProviders>,
     );
     expect(await screen.findByText("Активных доступов нет")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Статистика/ }));
+    expect(onOpenStatistics).toHaveBeenCalledTimes(1);
 
     rerender(
       <AppProviders>
@@ -128,12 +147,15 @@ describe("ProjectAccessesDrawer", () => {
           error="Ошибка загрузки"
           onClose={vi.fn()}
           onReload={onReload}
-          onDelete={vi.fn()}
+          onRevoke={vi.fn()}
+          onOpenStatistics={onOpenStatistics}
         />
       </AppProviders>,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("Ошибка загрузки");
     await user.click(screen.getByRole("button", { name: "Повторить" }));
     expect(onReload).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: /Статистика/ }));
+    expect(onOpenStatistics).toHaveBeenCalledTimes(2);
   });
 });

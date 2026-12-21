@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -6,10 +6,19 @@ import pytest
 
 from core.entities import ProjectAccess
 from core.exceptions import ClientError, NotFoundError, UnauthorizedError
-from core.schemas import ProjectAccessCookieGrant
+from core.schemas import ProjectAccessCookieGrant, ProjectAccessVerification
 from core.services import ProjectAccessService
+from core.services import project_access_service as service_module
+from core.services.project_access_service import ensure_valid_project_name, is_forbidden_path_segment
 
 BASE_URL = "https://slides.example.com/"
+FIXED_NOW = datetime(2026, 12, 21, 12, 0, 0, tzinfo=UTC)
+
+
+class _FrozenDatetime(datetime):
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> _FrozenDatetime:
+        return cls.fromtimestamp(FIXED_NOW.timestamp(), tz=tz)
 
 
 def _make_service(existing_projects: set[str] | None = None) -> tuple[ProjectAccessService, AsyncMock, Mock]:
@@ -78,17 +87,64 @@ async def test_missing_project_and_validation_errors() -> None:
             await service.create_access("demo", None, bad_hours)
 
 
-async def test_delete_access_success_and_not_found() -> None:
+async def test_revoke_access_sets_expires_at_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service_module, "datetime", _FrozenDatetime)
     service, repo, _ = _make_service()
     access_id = uuid4()
-    repo.get_by_id.return_value = ProjectAccess(id=access_id, project_name="demo", token="t")
-    res = await service.delete_access(access_id)
-    assert res.status == "ok"
-    repo.delete.assert_awaited_once_with(access_id)
+    for expires_at in (None, FIXED_NOW + timedelta(hours=1)):
+        repo.reset_mock()
+        active = ProjectAccess(id=access_id, project_name="demo", token="t", expires_at=expires_at)
+        repo.get_by_id.return_value = active
+        res = await service.revoke_access(access_id)
+        assert res.status == "ok"
+        revoked = repo.update.await_args.args[0]
+        assert revoked.id == access_id
+        assert revoked.expires_at == FIXED_NOW
+        repo.delete.assert_not_awaited()
 
+
+async def test_revoke_access_not_found_for_missing_and_expired(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service_module, "datetime", _FrozenDatetime)
+    service, repo, _ = _make_service()
     repo.get_by_id.return_value = None
-    with pytest.raises(NotFoundError):
-        await service.delete_access(uuid4())
+    with pytest.raises(NotFoundError, match="Доступ не найден"):
+        await service.revoke_access(uuid4())
+
+    # Уже отозванная (expires_at == now) и естественно истёкшая записи не меняются.
+    for expires_at in (FIXED_NOW, FIXED_NOW - timedelta(days=1)):
+        expired = ProjectAccess(project_name="demo", token="t", expires_at=expires_at)
+        repo.get_by_id.return_value = expired
+        with pytest.raises(NotFoundError):
+            await service.revoke_access(expired.id)
+        assert expired.expires_at == expires_at
+    repo.update.assert_not_awaited()
+    repo.delete.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("segment", "forbidden"),
+    [
+        ("", True),
+        (".", True),
+        ("..", True),
+        (".env", True),
+        ("a/b", True),
+        ("a\\b", True),
+        ("a\0b", True),
+        ("demo", False),
+        ("урок 1", False),
+        ("_tl", False),
+    ],
+)
+def test_is_forbidden_path_segment(segment: str, forbidden: bool) -> None:
+    assert is_forbidden_path_segment(segment) is forbidden
+
+
+def test_ensure_valid_project_name() -> None:
+    ensure_valid_project_name("урок 1")
+    for bad_name in ("", ".", "..", "a/b", "a\\b", "a\0b"):
+        with pytest.raises(ClientError, match="Недопустимое имя проекта"):
+            ensure_valid_project_name(bad_name)
 
 
 @pytest.mark.parametrize(
@@ -112,6 +168,10 @@ async def test_delete_access_success_and_not_found() -> None:
         "https://evil.com/demo/",
         "//evil.com/demo/",
         "demo/",
+        "/_tl",
+        "/_tl/",
+        "/_tl/index.html",
+        "/%5Ftl/",
     ],
 )
 async def test_verify_access_rejects_forbidden_uri_even_for_teacher(bad_uri: str | None) -> None:
@@ -125,7 +185,9 @@ async def test_verify_access_teacher_and_student_flows() -> None:
     now = datetime.now(UTC)
 
     # Преподаватель (или отключённая защита) проходит без выдачи student cookie.
-    assert await service.verify_access("/demo/index.html", is_teacher=True, access_cookie=None) is None
+    assert await service.verify_access("/demo/index.html", is_teacher=True, access_cookie=None) == (
+        ProjectAccessVerification(cookie_grant=None, cache_ttl_seconds=300)
+    )
 
     # Без cookie и токена — 401.
     with pytest.raises(UnauthorizedError):
@@ -134,7 +196,9 @@ async def test_verify_access_teacher_and_student_flows() -> None:
     # Активный временный токен в query → выдаётся ProjectAccessCookieGrant.
     active = ProjectAccess(project_name="demo", token="tok_ok", expires_at=now + timedelta(seconds=300))
     repo.get_by_token.return_value = active
-    grant = await service.verify_access("/demo/?token=tok_ok", is_teacher=False, access_cookie=None)
+    result = await service.verify_access("/demo/?token=tok_ok", is_teacher=False, access_cookie=None)
+    assert result.cache_ttl_seconds == 0
+    grant = result.cookie_grant
     assert isinstance(grant, ProjectAccessCookieGrant)
     assert grant.token == "tok_ok"
     assert grant.project_name == "demo"
@@ -143,11 +207,14 @@ async def test_verify_access_teacher_and_student_flows() -> None:
     # Бессрочный токен → max_age = 365 дней.
     perm = ProjectAccess(project_name="demo", token="tok_perm", expires_at=None)
     repo.get_by_token.return_value = perm
-    perm_grant = await service.verify_access("/demo/?token=tok_perm", is_teacher=False, access_cookie=None)
-    assert perm_grant is not None and perm_grant.max_age == 31_536_000
+    perm_result = await service.verify_access("/demo/?token=tok_perm", is_teacher=False, access_cookie=None)
+    assert perm_result.cookie_grant is not None and perm_result.cookie_grant.max_age == 31_536_000
+    assert perm_result.cache_ttl_seconds == 0
 
-    # Ассет по валидной cookie → None (cookie повторно не выставляется).
-    assert await service.verify_access("/demo/assets/1.png", is_teacher=False, access_cookie="tok_perm") is None
+    # Ассет по валидной cookie бессрочной ссылки: cookie повторно не выставляется, кэш на 5 минут.
+    assert await service.verify_access("/demo/assets/1.png", is_teacher=False, access_cookie="tok_perm") == (
+        ProjectAccessVerification(cookie_grant=None, cache_ttl_seconds=300)
+    )
 
     # Чужой проект → 401.
     other = ProjectAccess(project_name="other", token="tok_other", expires_at=None)
@@ -186,3 +253,27 @@ async def test_to_response_normalizes_offsets_to_utc() -> None:
     assert result[0].expires_at is not None and result[0].expires_at.tzinfo is UTC
     assert result[1].created_at.tzinfo is UTC
     assert result[1].expires_at is None
+
+
+@pytest.mark.parametrize(
+    ("seconds_left", "expected_ttl"),
+    [(40.7, 40), (299.9, 299), (300.0, 300), (3600.0, 300), (0.4, 0)],
+)
+async def test_verify_access_cache_ttl_for_temporary_cookie(
+    monkeypatch: pytest.MonkeyPatch, seconds_left: float, expected_ttl: int
+) -> None:
+    monkeypatch.setattr(service_module, "datetime", _FrozenDatetime)
+    service, repo, _ = _make_service()
+    repo.get_by_token.return_value = ProjectAccess(
+        project_name="demo", token="tok_tmp", expires_at=FIXED_NOW + timedelta(seconds=seconds_left)
+    )
+    result = await service.verify_access("/demo/css/a.css", is_teacher=False, access_cookie="tok_tmp")
+    assert result.cookie_grant is None
+    assert result.cache_ttl_seconds == expected_ttl
+
+
+async def test_verify_access_rejects_reserved_project_before_repository() -> None:
+    service, repo, _ = _make_service()
+    with pytest.raises(UnauthorizedError):
+        await service.verify_access("/_tl/heartbeat.js", is_teacher=False, access_cookie="tok")
+    repo.get_by_token.assert_not_awaited()

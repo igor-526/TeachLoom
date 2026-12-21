@@ -15,6 +15,10 @@ class ProjectAccessRepositoryProtocol(BaseRepositoryProtocol[ProjectAccess], Pro
         """Возвращает активные доступы проекта (новые сверху), не удаляя истёкшие из БД."""
         ...
 
+    async def list_by_project_name(self, project_name: str) -> list[ProjectAccess]:
+        """Возвращает все доступы проекта любого статуса (включая истёкшие и отозванные), новые сверху."""
+        ...
+
     async def get_by_token(self, token: str) -> ProjectAccess | None:
         """Возвращает запись доступа по точному значению токена либо None."""
         ...

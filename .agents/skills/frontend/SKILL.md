@@ -138,6 +138,7 @@ Playwright E2E (живой UI `:3400` + API `:8400`) — отдельно от V
 Системные libs: `sudo npx playwright install-deps chromium` или локальный
 `.playwright-syslibs` через `scripts/test-e2e.sh`. E2E не заменяет `npm test`
 и обязательный rebuild контейнера.
+E2E-спеки импортируют `test`/`expect` только из `e2e/support/fixtures` (маскирование секретов при падении), секреты вводят через `fillSecret`.
 
 ## Контейнеры
 

@@ -43,3 +43,55 @@ curl --max-time 10 -sS -o /dev/null -w 'HTTP %{http_code}\n' "$FE_URL/"
 ```sh
 cd services/frontend && npm run test:e2e
 ```
+
+При падении `npm run test:e2e` значения cookie и пароля в выводе и в
+`services/frontend/test-results/` заменены на `<redacted>`; артефакты прогона с
+реальными значениями (например, после ручного включения trace) не пересылайте.
+
+## Проверка presentations-nginx: кэш, heartbeat и пинг
+
+Адрес nginx и имя реального проекта определяются динамически; токены, cookie и
+пароль в логи и brief не выводятся. Держите их только в переменных оболочки или
+окружения процесса; временные файлы с ними не создавайте.
+
+```sh
+PRES_BIND=$(docker compose -p teachloom-infra -f .docker-compose/docker-compose.infra.yml port presentations-nginx 80)
+PRES_URL="http://127.0.0.1:${PRES_BIND##*:}"
+docker exec teachloom-presentations-nginx nginx -t
+curl --max-time 10 -sS -o /dev/null -w 'HTTP %{http_code}\n' "$PRES_URL/_tl/heartbeat.js"
+curl --max-time 10 -sS -o /dev/null -w 'HTTP %{http_code}\n' "$PRES_URL/_tl/"
+```
+
+Ожидается `200` для `/_tl/heartbeat.js` (без cookie) и `404` для `/_tl`, `/_tl/`.
+
+| Проверка | Ожидание |
+|---|---|
+| Вход по `?token=` новой ссылки (`POST /projects/{project}/accesses`) | `200`, `Set-Cookie: tl_project_access`, `X-TL-Auth-Cache: BYPASS`, в HTML ровно один `<script src="/_tl/heartbeat.js" defer></script>` непосредственно перед `</html>` |
+| `GET /<project>/` с сессией преподавателя для **каждого** проекта `PROJECTS_PATH` | `200`, тег heartbeat ровно один, непосредственно перед `</html>` на всех HTML `PROJECTS_PATH` (`grep -o '_tl/heartbeat.js' \| wc -l` = `1`) |
+| Повторный ассет проекта с cookie ссылки | `X-TL-Auth-Cache: MISS`, затем `HIT` |
+| `POST /<project>/_tl/ping` с cookie ссылки | `200`, `Set-Cookie: tl_session` |
+| Повторный пинг с `tl_session` | `200` без `Set-Cookie`; в `access_sessions` `ping_count = 2` |
+| 10 входов по `?token=` без паузы сразу после `POST /projects/{project}/accesses` (новая ссылка на каждый вход) | `200` во всех 10, ни одного `401` |
+| Пинг и сразу второй пинг с полученной `tl_session` (10 пар, до серии на `429` или после остывания `limit_req`) | оба `200`, второй без `Set-Cookie`; одна строка `access_sessions` на пару с `ping_count = 2` |
+| `GET /<project>/_tl/ping` | `403` |
+| 40+ быстрых пингов с одного IP | есть `429` |
+| `GET /projects/{project}/access-sessions?from=&to=` с сессией преподавателя | `200` со строкой ссылки |
+| То же без сессии преподавателя / неверный период | `401` / `400` |
+| `DELETE /project-accesses/{id}` и повтор | `200`, затем `404` |
+| `GET /project-accesses/verify` напрямую с cookie отозванной ссылки | `401` |
+
+Запись сессии из настоящего браузера: headless Chromium Playwright из
+`services/frontend` (`node -e` с пакетом `playwright`, без новых файлов в
+репозитории и без cookie преподавателя) открывает `/<project>/?token=<новая
+ссылка>` и остаётся на странице не меньше 65 секунд. Ожидается: `/_tl/heartbeat.js`
+загружен с `200` (тег вставлен перед `</html>`), не меньше двух
+`POST /<project>/_tl/ping` с ответом `200`, в `access_sessions` для этой ссылки
+строка с `ping_count >= 2` и User-Agent `HeadlessChrome`. Токен ссылки
+передавайте скрипту через переменную окружения процесса, не через файл, и
+отзовите ссылку после проверки.
+
+Проверить сессии в БД (без вывода DSN):
+
+```sh
+docker exec teachloom-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select ping_count from access_sessions order by started_at desc limit 1"'
+```

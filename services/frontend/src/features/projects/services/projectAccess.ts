@@ -54,7 +54,7 @@ export async function createProjectAccess(
   return parseOrThrow(ProjectAccessSchema, raw);
 }
 
-export async function deleteProjectAccess(
+export async function revokeProjectAccess(
   accessId: string,
 ): Promise<ProjectAccessActionDto> {
   const raw = await apiFetch<unknown>(

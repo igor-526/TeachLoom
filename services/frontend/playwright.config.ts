@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // Vitest-тесты e2e/support/*.test.ts не должны попадать в Playwright.
+  testMatch: "**/*.spec.ts",
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -14,7 +16,11 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3400",
-    trace: "on-first-retry",
+    // Trace, видео и скриншоты содержат заголовки, тела запросов и значения полей
+    // (пароль, cookie) и не маскируются средствами Playwright.
+    trace: "off",
+    screenshot: "off",
+    video: "off",
   },
   projects: [
     {

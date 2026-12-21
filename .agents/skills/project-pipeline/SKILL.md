@@ -125,8 +125,9 @@ router список готовности. Новые требования воз
 - В `.docker-compose/docker-compose.backend.yml` не добавлять секцию `environment:`:
   все переменные окружения backend описываются в `services/backend/.env`
   (и `.env.example`) и передаются через `env_file`.
-- HTTP DI репозиториев — общий `Depends(get_session)` (одна сессия на запрос);
-  нельзя смешивать с отдельным `SessionFactory()` в `depends/`.
+- HTTP DI репозиториев — общий `Depends(get_session, scope="function")` (одна сессия
+  на запрос, `commit` до отправки ответа; scope одинаков во всех фабриках, иначе
+  две сессии); нельзя смешивать с отдельным `SessionFactory()` в `depends/`.
 - В эндпоинтах не заводить модульные алиасы `X = Annotated[..., Depends(...)]` —
   зависимость указывают прямо в параметре функции.
 - Не добавлять `PUT`/`PATCH`: изменяющие маршруты — `POST`/`DELETE`.

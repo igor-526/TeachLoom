@@ -1,4 +1,15 @@
 from .baseschema import BaseSchema
-from .projections import AuthTokenPair, ProjectAccessCookieGrant
+from .projections import (
+    AccessSessionCookieGrant,
+    AuthTokenPair,
+    ProjectAccessCookieGrant,
+    ProjectAccessVerification,
+)
 
-__all__ = ["AuthTokenPair", "BaseSchema", "ProjectAccessCookieGrant"]
+__all__ = [
+    "AccessSessionCookieGrant",
+    "AuthTokenPair",
+    "BaseSchema",
+    "ProjectAccessCookieGrant",
+    "ProjectAccessVerification",
+]

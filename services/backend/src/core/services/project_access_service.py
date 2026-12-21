@@ -7,13 +7,17 @@ from core.entities import ProjectAccess
 from core.exceptions import ClientError, NotFoundError, UnauthorizedError
 from core.protocols.repositories import ProjectAccessRepositoryProtocol
 from core.protocols.utils import ProjectsReaderProtocol
-from core.schemas import ProjectAccessCookieGrant
+from core.schemas import ProjectAccessCookieGrant, ProjectAccessVerification
 from core.schemas.api import ProjectAccessActionResponse, ProjectAccessResponse
 
 MAX_ACCESS_NAME_LENGTH = 255
 MAX_DURATION_HOURS = 87_600
 PERMANENT_COOKIE_MAX_AGE_SECONDS = 31_536_000
 TOKEN_NUM_BYTES = 32
+# Решение проверки nginx кэширует не дольше 5 минут: на этот срок отзыв ссылки может запаздывать.
+VERIFY_CACHE_MAX_SECONDS = 300
+# Префикс служебных ресурсов nginx (`/_tl/heartbeat.js`, `/<project>/_tl/ping`); проект с таким именем не открывается.
+RESERVED_PROJECT_NAME = "_tl"
 
 INVALID_PROJECT_NAME_DETAIL = "Недопустимое имя проекта"
 PROJECT_NOT_FOUND_DETAIL = "Проект не найден"
@@ -21,6 +25,17 @@ ACCESS_NOT_FOUND_DETAIL = "Доступ не найден"
 ACCESS_DENIED_DETAIL = "Доступ запрещён"
 INVALID_DURATION_DETAIL = "Длительность доступа должна быть от 1 до 87600 часов"
 INVALID_ACCESS_NAME_DETAIL = "Наименование доступа не должно превышать 255 символов"
+
+
+def is_forbidden_path_segment(decoded: str) -> bool:
+    """Сегмент пути, который нельзя отдавать: пустой, `.`/`..`, скрытый или с разделителями/нулевым байтом."""
+    return decoded in ("", ".", "..") or decoded.startswith(".") or any(char in decoded for char in "/\\\0")
+
+
+def ensure_valid_project_name(project_name: str) -> None:
+    """Отклоняет имя проекта из пути API, которое может выйти за пределы каталога проектов."""
+    if project_name in ("", ".", "..") or any(char in project_name for char in "/\\\0"):
+        raise ClientError(INVALID_PROJECT_NAME_DETAIL)
 
 
 class ProjectAccessService:
@@ -37,8 +52,7 @@ class ProjectAccessService:
         self._presentations_base_url = presentations_base_url.rstrip("/")
 
     def _validate_and_ensure_project(self, project_name: str) -> None:
-        if project_name in ("", ".", "..") or any(char in project_name for char in "/\\\0"):
-            raise ClientError(INVALID_PROJECT_NAME_DETAIL)
+        ensure_valid_project_name(project_name)
         try:
             self._projects_reader.read(project_name)
         except KeyError as error:
@@ -72,14 +86,11 @@ class ProjectAccessService:
             raise UnauthorizedError(ACCESS_DENIED_DETAIL)
         for raw_segment in raw_segments:
             decoded = unquote(raw_segment)
-            if (
-                decoded in ("", ".", "..")
-                or decoded.startswith(".")
-                or decoded.lower() == "meta.json"
-                or any(char in decoded for char in "/\\\0")
-            ):
+            if is_forbidden_path_segment(decoded) or decoded.lower() == "meta.json":
                 raise UnauthorizedError(ACCESS_DENIED_DETAIL)
         project_name = unquote(raw_segments[0])
+        if project_name == RESERVED_PROJECT_NAME:
+            raise UnauthorizedError(ACCESS_DENIED_DETAIL)
         if len(raw_segments) == 1 and project_name.lower() == "index.html":
             raise UnauthorizedError(ACCESS_DENIED_DETAIL)
         query_tokens = parse_qs(parsed.query, keep_blank_values=False).get("token")
@@ -93,6 +104,13 @@ class ProjectAccessService:
         if access.expires_at is not None and access.expires_at <= now:
             raise UnauthorizedError(ACCESS_DENIED_DETAIL)
         return access
+
+    @staticmethod
+    def _cache_ttl_seconds(access: ProjectAccess, now: datetime) -> int:
+        if access.expires_at is None:
+            return VERIFY_CACHE_MAX_SECONDS
+        # Дробная часть отбрасывается, чтобы кэш nginx не пережил срок временной ссылки.
+        return min(VERIFY_CACHE_MAX_SECONDS, int((access.expires_at - now).total_seconds()))
 
     async def list_accesses(self, project_name: str) -> list[ProjectAccessResponse]:
         self._validate_and_ensure_project(project_name)
@@ -125,11 +143,13 @@ class ProjectAccessService:
         created = await self._repository.create(entity)
         return self._to_response(created)
 
-    async def delete_access(self, access_id: UUID) -> ProjectAccessActionResponse:
+    async def revoke_access(self, access_id: UUID) -> ProjectAccessActionResponse:
+        now = datetime.now(UTC)
         existing = await self._repository.get_by_id(access_id)
-        if existing is None:
+        if existing is None or (existing.expires_at is not None and existing.expires_at <= now):
             raise NotFoundError(ACCESS_NOT_FOUND_DETAIL)
-        await self._repository.delete(access_id)
+        # Запись не удаляется: к ней привязана история сессий просмотра.
+        await self._repository.update(existing.model_copy(update={"expires_at": now}))
         return ProjectAccessActionResponse()
 
     async def verify_access(
@@ -137,10 +157,10 @@ class ProjectAccessService:
         original_uri: str | None,
         is_teacher: bool,
         access_cookie: str | None,
-    ) -> ProjectAccessCookieGrant | None:
+    ) -> ProjectAccessVerification:
         project_name, query_token = self._parse_original_uri(original_uri)
         if is_teacher:
-            return None
+            return ProjectAccessVerification(cookie_grant=None, cache_ttl_seconds=VERIFY_CACHE_MAX_SECONDS)
         now = datetime.now(UTC)
         if query_token is not None:
             access = await self._require_active_access(query_token, project_name, now)
@@ -149,8 +169,10 @@ class ProjectAccessService:
                 if access.expires_at is None
                 else max(1, int((access.expires_at - now).total_seconds()))
             )
-            return ProjectAccessCookieGrant(token=access.token, project_name=project_name, max_age=max_age)
+            grant = ProjectAccessCookieGrant(token=access.token, project_name=project_name, max_age=max_age)
+            # Ответ с Set-Cookie не кэшируется: иначе другой ученик получил бы решение без своей cookie.
+            return ProjectAccessVerification(cookie_grant=grant, cache_ttl_seconds=0)
         if access_cookie:
-            await self._require_active_access(access_cookie, project_name, now)
-            return None
+            access = await self._require_active_access(access_cookie, project_name, now)
+            return ProjectAccessVerification(cookie_grant=None, cache_ttl_seconds=self._cache_ttl_seconds(access, now))
         raise UnauthorizedError(ACCESS_DENIED_DETAIL)

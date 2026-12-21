@@ -31,8 +31,13 @@ class InMemoryProjectAccessRepository:
     async def get_by_id(self, id: UUID) -> ProjectAccess | None:
         return self.items.get(id)
 
-    async def delete(self, id: UUID) -> None:
-        self.items.pop(id, None)
+    async def update(self, entity: ProjectAccess) -> ProjectAccess:
+        self.items[entity.id] = entity
+        return entity
+
+    async def list_by_project_name(self, project_name: str) -> list[ProjectAccess]:
+        found = [item for item in self.items.values() if item.project_name == project_name]
+        return sorted(found, key=lambda item: item.created_at, reverse=True)
 
     async def list_active_by_project_name(self, project_name: str, now: datetime) -> list[ProjectAccess]:
         active = [
@@ -124,13 +129,35 @@ def test_accesses_crud_and_expired_filtered(monkeypatch: pytest.MonkeyPatch, tmp
     assert client.delete("/project-accesses/not-a-uuid").status_code == 400
     assert client.delete(f"/project-accesses/{uuid4()}").status_code == 404
 
-    deleted = client.delete(f"/project-accesses/{body_temp['id']}")
-    assert deleted.status_code == 200
-    assert deleted.json() == {"status": "ok"}
-    assert deleted.headers.get("cache-control") == "no-store"
+    revoked = client.delete(f"/project-accesses/{body_temp['id']}")
+    assert revoked.status_code == 200
+    assert revoked.json() == {"status": "ok"}
+    assert revoked.headers.get("cache-control") == "no-store"
     assert [item["id"] for item in client.get("/projects/demo%20project/accesses").json()] == [
         created_perm.json()["id"]
     ]
+    # Запись остаётся в хранилище с expires_at ≈ моменту отзыва.
+    revoked_entity = repo.items[UUID(body_temp["id"])]
+    assert revoked_entity.expires_at is not None
+    assert abs(revoked_entity.expires_at - datetime.now(UTC)) < timedelta(seconds=5)
+    revoked_at = revoked_entity.expires_at
+
+    # Прямая проверка отозванного токена — 401.
+    revoked_token = parse_qs(urlsplit(body_temp["url"]).query)["token"][0]
+    denied = TestClient(app, cookies={"tl_project_access": revoked_token}).get(
+        "/project-accesses/verify",
+        headers={"X-Original-URI": "/demo%20project/index.html"},
+    )
+    assert denied.status_code == 401
+    assert "x-accel-expires" not in denied.headers
+
+    # Повторный отзыв и отзыв истёкшей записи — 404 без изменения expires_at.
+    again = client.delete(f"/project-accesses/{body_temp['id']}")
+    assert again.status_code == 404
+    assert again.json() == {"detail": "Доступ не найден"}
+    assert repo.items[UUID(body_temp["id"])].expires_at == revoked_at
+    assert client.delete(f"/project-accesses/{expired.id}").status_code == 404
+    assert repo.items[expired.id].expires_at == expired.expires_at
 
 
 def test_verify_endpoint_student_and_teacher_cookie(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -144,6 +171,7 @@ def test_verify_endpoint_student_and_teacher_cookie(monkeypatch: pytest.MonkeyPa
     assert denied.status_code == 401
     assert denied.headers.get("cache-control") == "no-store"
     assert "set-cookie" not in denied.headers
+    assert "x-accel-expires" not in denied.headers
 
     ok_query = anon.get("/project-accesses/verify", headers={"X-Original-URI": f"/demo%20project/?token={token}"})
     assert ok_query.status_code == 200
@@ -155,6 +183,7 @@ def test_verify_endpoint_student_and_teacher_cookie(monkeypatch: pytest.MonkeyPa
     assert "SameSite=lax" in set_cookie
     assert "Path=/demo%20project/" in set_cookie
     assert "Domain=" not in set_cookie
+    assert ok_query.headers.get("x-accel-expires") == "0"
 
     ok_asset = TestClient(app, cookies={"tl_project_access": token}).get(
         "/project-accesses/verify",
@@ -162,6 +191,8 @@ def test_verify_endpoint_student_and_teacher_cookie(monkeypatch: pytest.MonkeyPa
     )
     assert ok_asset.status_code == 200
     assert "set-cookie" not in ok_asset.headers
+    # Ссылка на 2 часа: кэш решения ограничен 5 минутами.
+    assert ok_asset.headers.get("x-accel-expires") == "300"
 
     # Доступ по cookie преподавателя (без выдачи tl_project_access).
     from utils.security import JwtSecurity
@@ -173,6 +204,7 @@ def test_verify_endpoint_student_and_teacher_cookie(monkeypatch: pytest.MonkeyPa
     )
     assert ok_teacher.status_code == 200
     assert "set-cookie" not in ok_teacher.headers
+    assert ok_teacher.headers.get("x-accel-expires") == "300"
 
     # Запрещённый URI даже для преподавателя.
     blocked_meta = TestClient(app, cookies={"tl_teacher_session": teacher_jwt}).get(
@@ -180,6 +212,12 @@ def test_verify_endpoint_student_and_teacher_cookie(monkeypatch: pytest.MonkeyPa
         headers={"X-Original-URI": "/demo%20project/meta.json"},
     )
     assert blocked_meta.status_code == 401
+    blocked_reserved = TestClient(app, cookies={"tl_teacher_session": teacher_jwt}).get(
+        "/project-accesses/verify",
+        headers={"X-Original-URI": "/_tl/index.html"},
+    )
+    assert blocked_reserved.status_code == 401
+    assert "x-accel-expires" not in blocked_reserved.headers
 
 
 def test_verify_endpoint_auth_disabled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -187,12 +225,14 @@ def test_verify_endpoint_auth_disabled(monkeypatch: pytest.MonkeyPatch, tmp_path
     ok = client.get("/project-accesses/verify", headers={"X-Original-URI": "/demo%20project/"})
     assert ok.status_code == 200
     assert "set-cookie" not in ok.headers
+    assert ok.headers.get("x-accel-expires") == "300"
 
 
 def test_openapi_project_accesses_contract(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     client, _ = _setup(monkeypatch, tmp_path, auth_enabled=True)
     schema = client.get("/openapi.json").json()
     assert "ProjectAccessCookieGrant" not in schema["components"]["schemas"]
+    assert "ProjectAccessVerification" not in schema["components"]["schemas"]
 
     for route, methods in (
         ("/projects/{project_name}/accesses", ("get", "post")),

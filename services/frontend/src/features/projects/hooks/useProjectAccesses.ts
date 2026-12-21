@@ -7,8 +7,8 @@ import type {
 } from "@/types/api/projectAccess";
 import {
   createProjectAccess,
-  deleteProjectAccess,
   listProjectAccesses,
+  revokeProjectAccess,
 } from "../services/projectAccess";
 import { isAbortError, resolveProjectsErrorMessage } from "../services/projects";
 
@@ -26,7 +26,7 @@ export type UseProjectAccessesResult = {
   createAccess: (
     payload: CreateProjectAccessRequestDto,
   ) => Promise<ProjectAccessDto>;
-  deleteAccess: (accessId: string) => Promise<void>;
+  revokeAccess: (accessId: string) => Promise<void>;
 };
 
 export function useProjectAccesses(
@@ -111,9 +111,9 @@ export function useProjectAccesses(
     [projectName, requestKey],
   );
 
-  const deleteAccess = useCallback(
+  const revokeAccess = useCallback(
     async (accessId: string): Promise<void> => {
-      await deleteProjectAccess(accessId);
+      await revokeProjectAccess(accessId);
       if (requestKey !== null && activeKeyRef.current === requestKey) {
         setState((prev) =>
           prev.key === requestKey
@@ -136,7 +136,7 @@ export function useProjectAccesses(
       error: null,
       reload,
       createAccess,
-      deleteAccess,
+      revokeAccess,
     };
   }
 
@@ -147,7 +147,7 @@ export function useProjectAccesses(
       error: null,
       reload,
       createAccess,
-      deleteAccess,
+      revokeAccess,
     };
   }
 
@@ -157,6 +157,6 @@ export function useProjectAccesses(
     error: state.error,
     reload,
     createAccess,
-    deleteAccess,
+    revokeAccess,
   };
 }

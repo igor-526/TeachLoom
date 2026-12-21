@@ -61,8 +61,10 @@
 8b. **Backend Docker Compose:** в `.docker-compose/docker-compose.backend.yml`
     отсутствует секция `environment:` — все переменные окружения backend описываются
     в `services/backend/.env` (и `.env.example`) и передаются через `env_file`.
-9. **Одна сессия на HTTP-запрос:** DI репозиториев только через `Depends(get_session)`;
-   нет отдельного `SessionFactory()` в `depends/` рядом с `get_session`.
+9. **Одна сессия на HTTP-запрос:** DI репозиториев только через
+   `Depends(get_session, scope="function")` во всех фабриках (`commit` до отправки
+   ответа; смешение scope даёт две сессии); нет отдельного `SessionFactory()`
+   в `depends/` рядом с `get_session`.
 10. **HTTP-контракт и OpenAPI:** обработанные ошибки 400/404/500 содержат только
     строковый `detail` без traceback при любом `DEBUG`; без 422 в OpenAPI.
 11. **Frontend (если в scope):** соблюдены слои из `frontend` skill, CSR-only

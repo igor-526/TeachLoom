@@ -14,6 +14,7 @@ import {
   createTeacherEntry,
 } from "../services/projectAccess";
 import { resolveProjectsErrorMessage } from "../services/projects";
+import { AccessStatisticsModal } from "./AccessStatisticsModal";
 import { ProjectAccessesDrawer } from "./ProjectAccessesDrawer";
 import { ProjectDetailDrawer } from "./ProjectDetailDrawer";
 import { ProjectsTable } from "./ProjectsTable";
@@ -44,6 +45,7 @@ export function ProjectsScreen() {
   const [shareProject, setShareProject] = useState<SelectedProject | null>(
     null,
   );
+  const [statisticsOpen, setStatisticsOpen] = useState(false);
 
   const detail = useProjectDetail(selectedProject?.projectName ?? null);
   const accessesState = useProjectAccesses(accessesProject?.projectName ?? null);
@@ -51,12 +53,19 @@ export function ProjectsScreen() {
 
   const handleSelectProject = useCallback((project: ProjectCardDto) => {
     setAccessesProject(null);
+    setStatisticsOpen(false);
     setSelectedProject(toSelected(project));
   }, []);
 
   const handleOpenAccesses = useCallback((project: ProjectCardDto) => {
     setSelectedProject(null);
+    setStatisticsOpen(false);
     setAccessesProject(toSelected(project));
+  }, []);
+
+  const handleCloseAccesses = useCallback(() => {
+    setStatisticsOpen(false);
+    setAccessesProject(null);
   }, []);
 
   const handleShareProject = useCallback((project: ProjectCardDto) => {
@@ -200,9 +209,17 @@ export function ProjectsScreen() {
         accesses={accessesState.accesses}
         loading={accessesState.loading}
         error={accessesState.error}
-        onClose={() => setAccessesProject(null)}
+        onClose={handleCloseAccesses}
         onReload={accessesState.reload}
-        onDelete={accessesState.deleteAccess}
+        onRevoke={accessesState.revokeAccess}
+        onOpenStatistics={() => setStatisticsOpen(true)}
+      />
+
+      <AccessStatisticsModal
+        open={statisticsOpen && accessesProject !== null}
+        projectName={accessesProject?.projectName ?? null}
+        projectTitle={accessesProject?.name}
+        onClose={() => setStatisticsOpen(false)}
       />
 
       <ShareProjectModal

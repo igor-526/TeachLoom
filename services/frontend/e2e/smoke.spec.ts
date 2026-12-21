@@ -1,4 +1,5 @@
-import { expect, test, type Route } from "@playwright/test";
+import type { Route } from "@playwright/test";
+import { expect, fillSecret, test } from "./support/fixtures";
 
 const API_BASE_URL = (
   process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8400"
@@ -92,7 +93,7 @@ test("главная страница TeachLoom: меню, таблица про
 
   if (authStatus.enabled) {
     await expect(page).toHaveURL(/\/login$/);
-    await page.getByLabel("Пароль").fill(teacherPassword!);
+    await fillSecret(page.getByLabel("Пароль"), teacherPassword!);
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page).toHaveURL(/\/$/);
   }
@@ -205,10 +206,36 @@ test("главная страница TeachLoom: меню, таблица про
     await expect(titleLink).toHaveAttribute("href", first.presentation_url);
     await expect(titleLink).toHaveAttribute("target", "_blank");
 
-    // Кнопка «Доступы» открывает Drawer доступов и закрывается
+    // Кнопка «Доступы» открывает Drawer доступов: отзыв вместо удаления и окно «Статистика»
+    const accessesResponse = await request.get(
+      `${API_BASE_URL}/projects/${encodeURIComponent(first.project_name)}/accesses`,
+    );
+    expect(accessesResponse.status()).toBe(200);
+    const accesses = (await accessesResponse.json()) as unknown[];
+
     await firstRow.getByRole("button", { name: "Доступы" }).click();
     const accessesDialog = page.getByRole("dialog");
     await expect(accessesDialog).toBeVisible();
+    await expect(accessesDialog.getByText(/Удалить/)).toHaveCount(0);
+    if (accesses.length > 0) {
+      await expect(
+        accessesDialog.getByRole("button", { name: "Отозвать доступ" }),
+      ).toHaveCount(accesses.length);
+    }
+
+    await accessesDialog.getByRole("button", { name: /Статистика/ }).click();
+    const statisticsDialog = page
+      .getByRole("dialog")
+      .filter({ hasText: `Статистика: ${first.name}` });
+    await expect(statisticsDialog).toBeVisible();
+    await expect(
+      statisticsDialog
+        .getByTestId("access-sessions-chart")
+        .or(statisticsDialog.getByText("За выбранный период посещений нет")),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(statisticsDialog).toHaveCount(0);
+
     await accessesDialog.getByRole("button", { name: "Закрыть" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 

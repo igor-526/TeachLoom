@@ -193,6 +193,49 @@ def test_initial_migration() -> None:
     assert migration["downgrade"]() is None
 
 
+def test_access_sessions_migration(monkeypatch: pytest.MonkeyPatch) -> None:
+    import alembic
+
+    op = Mock()
+    monkeypatch.setattr(alembic, "op", op)
+    migration = runpy.run_path(str(SOURCE / "migration" / "versions" / "20261221_0003_access_sessions.py"))
+
+    assert migration["revision"] == "20261221_0003"
+    assert migration["down_revision"] == "20261218_0002"
+
+    migration["upgrade"]()
+    table_name, *columns = op.create_table.call_args.args
+    assert table_name == "access_sessions"
+    by_name = {column.name: column for column in columns}
+    assert set(by_name) == {
+        "id",
+        "project_access_id",
+        "started_at",
+        "last_seen_at",
+        "first_ip",
+        "last_ip",
+        "user_agent",
+        "ping_count",
+    }
+    foreign_key = next(iter(by_name["project_access_id"].foreign_keys))
+    assert foreign_key.target_fullname == "project_accesses.id"
+    assert foreign_key.ondelete == "RESTRICT"
+    assert by_name["first_ip"].type.length == 45
+    assert by_name["user_agent"].type.length == 512
+    op.create_index.assert_called_once_with(
+        "ix_access_sessions_project_access_id_last_seen_at",
+        "access_sessions",
+        ["project_access_id", "last_seen_at"],
+        unique=False,
+    )
+
+    migration["downgrade"]()
+    op.drop_index.assert_called_once_with(
+        "ix_access_sessions_project_access_id_last_seen_at", table_name="access_sessions"
+    )
+    op.drop_table.assert_called_once_with("access_sessions")
+
+
 def test_entities_and_schemas() -> None:
     assert Entity().id != Entity().id
     assert TimeStampMixin().created_at.tzinfo == UTC

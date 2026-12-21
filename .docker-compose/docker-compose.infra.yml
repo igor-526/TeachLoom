@@ -25,6 +25,7 @@ services:
     volumes:
       - ./nginx/presentations.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/401.html:/usr/share/nginx/html/401.html:ro
+      - ./nginx/heartbeat.js:/usr/share/nginx/html/heartbeat.js:ro
       - type: bind
         source: ${PROJECTS_PATH:-/srv/PresentationMaster/output}
         target: /srv/presentations

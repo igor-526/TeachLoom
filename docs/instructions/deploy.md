@@ -49,9 +49,167 @@
 
 ## Системный Nginx, HTTPS и безопасность
 
-- Reverse proxy настроен в системном `nginx` (без Docker-контейнера `presentations-nginx`): один файл `/etc/nginx/sites-available/<prefix>.conf` на инстанс с тремя `server`-блоками (frontend, `api.<домен>`, домен презентаций с `auth_request` и автономной страницей `/var/www/teachloom/401.html`).
+- Reverse proxy настроен в системном `nginx` (без Docker-контейнера `presentations-nginx`): один файл `/etc/nginx/sites-available/<prefix>.conf` на инстанс с тремя `server`-блоками (frontend, `api.<домен>`, домен презентаций с `auth_request`, кэшем проверки доступа, скриптом heartbeat и автономной страницей `/var/www/teachloom/401.html`). Эталонная конфигурация домена презентаций — в разделе «Домен презентаций: кэш проверки, heartbeat и пинг».
 - CORS-заголовки выставляет FastAPI (`CORS_ORIGINS`), `nginx` их не дублирует.
 - Для каждого инстанса выпускаются два отдельных TLS-сертификата Let's Encrypt через `certbot --nginx`:
   - `<prefix>-app` — домены приложения и `api.<домен>`;
   - `<prefix>-pres` — отдельно домен презентаций (чтобы домены преподавателя не попадали в SAN).
 - Все порты Docker публикуются только на `127.0.0.1` (так как Docker обходит `ufw`), а на хосте включён `ufw` с политикой `default deny incoming` и разрешёнными только SSH-портом, `80/tcp` и `443/tcp`.
+
+## Домен презентаций: кэш проверки, heartbeat и пинг
+
+Системный `nginx` повторяет поведение Docker-конфигурации `.docker-compose/nginx/presentations.conf` (подробности — `docs/instructions/presentations-nginx.md`). Отличия — только адреса (`127.0.0.1:<BACKEND_PORT>` вместо `teachloom-backend-service:8000`), пути (`/var/www/teachloom/`, каталог проектов инстанса) и уникальные имена зон.
+
+> **Задержка отзыва.** Решение проверки доступа кэшируется в nginx до 5 минут: отозванная или истёкшая ссылка может открываться ещё **до 5 минут**. Это принятое ограничение. Немедленно сбросить кэш инстанса можно, очистив его каталог и перезагрузив nginx: `sudo find /var/cache/nginx/<prefix>_tl_auth -type f -delete && sudo systemctl reload nginx`.
+
+### 1. Общие `map` (один раз на сервер)
+
+Файл `/etc/nginx/conf.d/teachloom-presentations-maps.conf` объявляется **один раз** для всех инстансов: повторное объявление переменной в `map` ломает `nginx -t`.
+
+```nginx
+# Первый сегмент исходного URI — имя проекта в ключе кэша проверки доступа.
+map $request_uri $tl_project {
+    "~^/(?<tl_project_segment>[^/?]+)" $tl_project_segment;
+    default "";
+}
+
+# Вход по ?token= выдаёт cookie и не должен ни читать, ни писать кэш.
+map $request_uri $tl_has_token {
+    "~[?&]token=" 1;
+    default 0;
+}
+```
+
+### 2. Зоны инстанса (в `/etc/nginx/sites-available/<prefix>.conf` до `server`)
+
+Имена зон и каталог кэша содержат префикс инстанса, иначе два инстанса делят кэш и лимит:
+
+```nginx
+proxy_cache_path /var/cache/nginx/<prefix>_tl_auth levels=1:2 keys_zone=<prefix>_tl_auth:10m max_size=64m inactive=10m use_temp_path=off;
+limit_req_zone $binary_remote_addr zone=<prefix>_tl_ping:10m rate=60r/m;
+```
+
+Каталог `/var/cache/nginx/<prefix>_tl_auth` nginx создаёт сам при запуске/перезагрузке (мастер-процесс выставляет владельца воркеров); кэш эфемерен.
+
+### 3. `server` домена презентаций
+
+```nginx
+server {
+    server_name <домен презентаций>;
+    # listen 443 ssl; ssl_certificate ...; — управляется certbot (сертификат <prefix>-pres)
+
+    autoindex off;
+    absolute_redirect off;
+
+    # Пинг heartbeat — первая regex-локация, без auth_request и без кэша.
+    location ~ ^/[^/]+/_tl/ping$ {
+        limit_except POST {
+            deny all;
+        }
+        limit_req zone=<prefix>_tl_ping burst=30 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:<BACKEND_PORT>/access-sessions/ping;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header User-Agent $http_user_agent;
+        proxy_set_header Cookie $http_cookie;
+    }
+
+    location = / {
+        return 404;
+    }
+
+    location = /index.html {
+        return 404;
+    }
+
+    location = /_tl/heartbeat.js {
+        root /var/www/teachloom;
+        try_files /heartbeat.js =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+
+    location = /_tl {
+        return 404;
+    }
+
+    location ^~ /_tl/ {
+        return 404;
+    }
+
+    location ~* /meta\.json$ {
+        return 404;
+    }
+
+    location ~ /\. {
+        return 404;
+    }
+
+    location = /_errors/401.html {
+        internal;
+        root /var/www/teachloom;
+        try_files /401.html =401;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /_auth/verify {
+        internal;
+        proxy_pass http://127.0.0.1:<BACKEND_PORT>/project-accesses/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header Cookie "tl_project_access=$cookie_tl_project_access; tl_teacher_session=$cookie_tl_teacher_session";
+
+        proxy_cache <prefix>_tl_auth;
+        proxy_cache_key "$tl_project|$cookie_tl_project_access|$cookie_tl_teacher_session";
+        proxy_cache_valid 200 5m;
+        proxy_cache_bypass $tl_has_token;
+        proxy_no_cache $tl_has_token;
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 5s;
+    }
+
+    location = /_auth/teacher {
+        proxy_pass http://127.0.0.1:<BACKEND_PORT>/teacher-entry/exchange$is_args$args;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_redirect off;
+        proxy_intercept_errors on;
+        error_page 400 401 =401 /_errors/401.html;
+    }
+
+    location ~ ^/([^/]+)$ {
+        return 302 /$1/$is_args$args;
+    }
+
+    location / {
+        auth_request /_auth/verify;
+        auth_request_set $project_access_cookie $upstream_http_set_cookie;
+        auth_request_set $tl_auth_cache $upstream_cache_status;
+        add_header Set-Cookie $project_access_cookie always;
+        add_header Cache-Control "private, no-store" always;
+        add_header X-TL-Auth-Cache $tl_auth_cache always;
+        error_page 401 /_errors/401.html;
+
+        gzip_static off;
+        sub_filter '</html>' '<script src="/_tl/heartbeat.js" defer></script></html>';
+        sub_filter_once on;
+
+        root <PROJECTS_PATH инстанса>;
+        index index.html;
+        try_files $uri $uri/ =404;
+    }
+}
+```
+
+Системный nginx видит реальный IP клиента, поэтому `X-Real-IP $remote_addr` и зона `limit_req` работают без `real_ip`. Модули `http_auth_request`, `http_sub` и `http_gzip_static` входят в стандартную сборку nginx Debian/Ubuntu (проверка: `nginx -V`).
+
+### 4. Применение
+
+1. Выполните штатный релиз: `deploy.sh` применит миграцию (таблица `access_sessions`). До применения конфигурации nginx инстанс работает как раньше — без кэша и без пингов.
+2. Скопируйте скрипт: `sudo install -m 0644 .docker-compose/nginx/heartbeat.js /var/www/teachloom/heartbeat.js` (из репозитория той же версии).
+3. Один раз на сервер создайте `/etc/nginx/conf.d/teachloom-presentations-maps.conf` (шаг 1); для каждого инстанса добавьте зоны (шаг 2) и обновите `server` домена презентаций (шаг 3).
+4. Проверьте и примените: `sudo nginx -t && sudo systemctl reload nginx`.
+5. Проверьте: `curl -sI https://<домен презентаций>/_tl/heartbeat.js` → `200`; `curl -s -o /dev/null -w '%{http_code}' -X POST https://<домен презентаций>/<project>/_tl/ping` без cookie → `401`; ассет проекта с cookie ссылки отдаёт `X-TL-Auth-Cache: MISS`, затем `HIT`.

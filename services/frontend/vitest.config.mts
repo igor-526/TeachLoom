@@ -11,8 +11,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: true,
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
-    exclude: ["e2e/**", "node_modules/**", ".next/**"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "e2e/support/**/*.test.ts"],
+    // Playwright-спеки исполняет только Playwright; unit-тесты e2e/support — Vitest.
+    exclude: ["e2e/**/*.spec.ts", "node_modules/**", ".next/**"],
   },
   resolve: {
     alias: {

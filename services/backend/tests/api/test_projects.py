@@ -248,6 +248,7 @@ def test_contract(client: TestClient) -> None:
         "/projects",
         "/projects/{project_name}",
         "/projects/{project_name}/accesses",
+        "/projects/{project_name}/access-sessions",
         "/projects/{project_name}/teacher-entry",
     }
     assert "/projects/{project_name}/changes" not in schema["paths"]

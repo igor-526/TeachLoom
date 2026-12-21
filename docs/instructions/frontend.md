@@ -131,12 +131,35 @@ PLAYWRIGHT_TEACHER_PASSWORD=<пароль> npm run test:e2e
 Сценарий проверки режима включённой защиты в `e2e/smoke.spec.ts` изолирован
 через `page.route` и выполняется без изменения `services/backend/.env`.
 
+### Секреты при падении E2E
+
+Playwright при падении выводит call log запросов (заголовки `cookie`/`set-cookie`),
+вводимые значения `fill(...)` и снимки страницы со значениями полей. Поэтому:
+
+- spec-файлы импортируют `test`/`expect` только из `e2e/support/fixtures`
+  (из `@playwright/test` — только `import type`), реальный пароль вводится через
+  `fillSecret(locator, value)`, а не обычным `fill`;
+- при падении значения заголовков `cookie`/`set-cookie`/`authorization`, cookie
+  `access_token`, `refresh_token`, `tl_teacher_session`, `tl_project_access`,
+  `tl_session`, параметр `token=` и точный пароль (`PLAYWRIGHT_TEACHER_PASSWORD`
+  и значения `fillSecret`) заменяются на `<redacted>` в выводе репортера и в
+  `test-results/**/error-context.md`: фикстура `request` маскирует ошибки запросов,
+  teardown фикстуры `page` маскирует `testInfo.errors` (включая снимок упавшего
+  матчера `errorContext`) и очищает поля пароля до снимка `# Page snapshot`;
+- trace, video и screenshot выключены в `playwright.config.ts` (их Playwright не
+  маскирует); с паролем живого backend не включайте их (`--trace`, `--video`) и
+  запускайте только с репортером из конфигурации (`list`), без `--reporter`:
+  ошибки шагов в `html`/`json`/`blob` сериализуются до маскирования;
+- маскирование проверяет unit-тест `e2e/support/redaction.test.ts` в составе
+  `npm test`; новые секретные cookie и заголовки добавляются в
+  `e2e/support/redaction.ts` вместе с тестом.
+
 ## Доступы к проектам (`006_projects_access`)
 
 - Frontend не хранит `NEXT_PUBLIC_PRESENTATIONS_BASE_URL` и не склеивает URL презентаций: все адреса (`presentation_url`, URL одноразового входа из `POST /projects/{project_name}/teacher-entry`, `url` в записях доступа) приходят от backend и валидируются через Zod.
 - Ссылка в колонке «Наименование» имеет `href={presentation_url}` (`target="_blank"`, `rel="noopener noreferrer"`). Обычный левый клик синхронно открывает вкладку (`window.open("about:blank", "_blank")`), вызывает `POST /projects/{project_name}/teacher-entry` и переводит вкладку на полученный `url` (при ошибке вкладка закрывается, при блокировке popup показывается предупреждение). Модифицированный клик (Ctrl/Cmd/средняя кнопка) открывает чистый `href`.
 - Кнопка «Поделиться» открывает двухшаговое модальное окно `ShareProjectModal` (шаг 1: наименование, длительность в часах и 7 ярлыков от «2 часа» до «навсегда»; шаг 2: `readOnly` поле с готовым `url` и кнопка копирования с fallback через `textarea`).
-- Кнопка «Доступы» открывает справа `ProjectAccessesDrawer` шириной `50%` с 4 колонками («Наименование», «Выдан», «Действителен до», «Действия»), копированием ссылки и удалением с подтверждением через `App.useApp().modal.confirm`. Drawer «Доступы» и Drawer карточки проекта взаимоисключающие.
+- Кнопка «Доступы» открывает справа `ProjectAccessesDrawer` шириной `50%` с 4 колонками («Наименование», «Выдан», «Действителен до», «Действия»), копированием ссылки и отзывом доступа с подтверждением через `App.useApp().modal.confirm` (см. `009_access_analytics`). Drawer «Доступы» и Drawer карточки проекта взаимоисключающие.
 - Поле `presentation_url` добавлено в `KNOWN_PROJECT_KEYS` в `ProjectDetailDrawer.tsx`, чтобы не дублироваться в секции «Дополнительные поля».
 
 ## Экран «Проекты» и общие форматтеры (`008_table_improve`)
@@ -149,3 +172,13 @@ PLAYWRIGHT_TEACHER_PASSWORD=<пароль> npm run test:e2e
   - В шапках первых трёх колонок — одиночная сортировка (`SortIndicator`) и popover-фильтры (`EnumFilterPopover` для языка с немедленным применением, `TextFilterPopover` с debounce `300 мс` для наименования и описания). Вся фильтрация и сортировка выполняются на backend (`GET /projects`).
   - В правой части заголовка «Проекты» (`projects-toolbar-actions`) расположена кнопка «Сбросить» (`danger`, `outlined`, иконка фильтра, подсказка «Сбросить все фильтры»), неактивная при отсутствии активных фильтров и сортировки; нажатие сбрасывает состояние мгновенно с отменой таймера debounce.
   - При ошибке загрузки `Alert` с кнопкой «Повторить» выводится над смонтированной `ProjectsTable` во flex-колонке, сохраняя шапку с фильтрами и sticky header.
+
+## Отзыв доступа и окно «Статистика» (`009_access_analytics`)
+
+- **Отзыв вместо удаления:** действие строки в Drawer «Доступы» — красная иконка `StopOutlined` с подсказкой «Отозвать доступ»; диалог «Отозвать доступ?» с текстом «Ссылка «<наименование>» перестанет открываться в течение 5 минут. История посещений сохранится.» и кнопкой «Отозвать доступ». После подтверждения `useProjectAccesses().revokeAccess` вызывает `revokeProjectAccess` (`DELETE /project-accesses/{id}`, backend выставляет `expires_at = now`) и убирает строку из списка; отмена запрос не отправляет. Задержка до 5 минут — следствие кэша проверки доступа в nginx.
+- **Кнопка «Статистика»** (`BarChartOutlined`) — в `extra` Drawer «Доступы», доступна и при пустом списке, и при ошибке. `ProjectsScreen` хранит флаг открытия и монтирует `AccessStatisticsModal` для проекта Drawer; окно закрывается вместе с Drawer и при смене проекта.
+- **Окно `AccessStatisticsModal`** (`Modal` шириной `960`, `destroyOnHidden`, заголовок «Статистика: <проект>»): `DatePicker.RangePicker` по датам (по умолчанию последние 7 календарных дней, включая текущий, в локальном поясе браузера), `Spin` при загрузке, `Alert` с «Повторить» при ошибке, `Empty` «За выбранный период посещений нет», иначе диаграмма Ганта.
+- **Диаграмма `AccessSessionsChart`** на `recharts` (`BarChart layout="vertical"`): строка на ссылку («Без названия (<дата создания>)» для ссылки без наименования), полоса на сессию с минимальной шириной 1 % периода (сессия из одного пинга иначе невидима), ось времени и подсказка через `formatDateTime`. Подсказка показывает наименование, начало и конец, длительность («меньше минуты» для сессий короче 60 с, иначе «N ч M мин»/«M мин»), IP (`first → last` при различии) и User-Agent. Для тестов в jsdom компонент принимает фиксированную ширину `width` (у `ResponsiveContainer` там нулевой размер).
+- **Данные:** `src/features/projects/services/accessSessions.ts` (`listAccessSessions` с `from`/`to` через `toISOString()`, Zod-валидация, чистые функции `defaultStatisticsPeriod`, `periodFromDates`, `formatSessionDuration`, `accessRowLabel`, `toGanttBars`), типы — `src/types/api/accessSession.ts`, хук `useAccessSessions` (перезагрузка при смене проекта/периода, `AbortController`, игнор устаревших ответов, `reload`).
+- **Зависимости:** `recharts@^3.11.3` и явно закреплённый `react-is@19.3.1` (peer-зависимость `recharts` под версию `react`); проверка — `npm ls recharts react-is`.
+- **Тест heartbeat:** `src/test/heartbeat.test.ts` исполняет `.docker-compose/nginx/heartbeat.js` (скрипт nginx, не модуль frontend) в jsdom с фейковыми таймерами и замоканным `fetch`: пинг сразу и каждые 60 с, пауза в скрытой вкладке, отказ во фрейме, однократный запуск и остановка после `401`.
