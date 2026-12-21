@@ -9,7 +9,7 @@
   `git status --porcelain=v1 -uall` до прохода — только `?? docs/tasks/010_folders.md`.
 - Защищённые файлы (sha256): `Makefile` `90a58342bce36f5c0a75eeaad66fcc6b67def219ce8406b3b543900064282615`,
   `services/backend/Makefile` `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594`.
-- Статус: planning завершён, ждёт ревизии пользователем решений по умолчанию.
+- Статус: PASS (Проход 1), синхронизировано и архивировано, версия 0.1.4 от 2026-12-21.
 - Обновление 2026-12-21 (ответ пользователя на решения planner, проход 1):
   1) **Корень — источник всех документов.** В корне всегда видны все проекты
      каталога. Из корня проект нельзя переместить (только скопировать в папку)
@@ -61,6 +61,18 @@ _Проход 0: не заполнялось — пользователь нап
   неточность `docs/instructions/backend.md:129-130`, `smoke.md`, дубль `FOLDER_NOT_FOUND_DETAIL`,
   описание `updated_at`) переданы пользователю на решение. Архивация, sync specs, релиз, коммит,
   тег не выполнялись и требуют отдельной команды пользователя.
+
+- 2026-12-21: пользователь поручил синхронизацию, архивирование, повышение версии на 0.0.1,
+  коммит, push в `main` и релиз.
+- Синхронизированы main specs: новые `folders-backend`, `folders-ui`; изменены `projects-read`,
+  `projects-ui`. Архив: `openspec/changes/archive/2026-12-21-010-folders/`;
+  `openspec validate --all --strict` — 22/22, активных change нет.
+- `git diff --cached --check` — exit 0. Коммит задачи `0171e31`.
+- После повышения версии до 0.1.4: backend `uv sync --locked`, ruff, mypy, flake8, basedpyright — без
+  замечаний, pytest 378 passed (покрытие 99.06%); frontend `npm ci`, lint, typecheck, 193 теста (30 файлов)
+  и `npm run build` — exit 0.
+- `git commit -m 'Release 0.1.4'` — `de12289`; аннотированный тег `0.1.4` на этом коммите.
+  Публикация: `main`, тег `0.1.4`, затем ветка `release` (запуск `deploy-release.yml`).
 
 ## Planner
 ### Проход 1 — 2026-12-21
