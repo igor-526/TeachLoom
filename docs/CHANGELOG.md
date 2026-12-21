@@ -2,6 +2,8 @@
 
 ## Не выпущено
 
+## 0.1.2 — 2026-12-21
+
 - **Аналитика доступа к презентациям (`009_access_analytics`):**
   - **nginx:** решения проверки доступа (`/_auth/verify`) кэшируются до 5 минут по ключу «проект + cookie ссылки + cookie преподавателя»; кэшируются только `200`, вход по `?token=` кэш обходит, срок задаёт backend заголовком `X-Accel-Expires`, диагностический заголовок `X-TL-Auth-Cache`. **Отзыв ссылки теперь действует с задержкой до 5 минут.** Добавлены скрипт присутствия `/_tl/heartbeat.js` (внедряется в HTML через `sub_filter`), проксирование пинга `POST /<project>/_tl/ping` с `limit_req` и резерв префикса `/_tl`; эталонная конфигурация системного nginx прода — в `docs/instructions/deploy.md` (применяется вручную после релиза).
   - **Backend:** `DELETE /project-accesses/{access_id}` больше не удаляет ссылку, а отзывает её (`expires_at = now`, повторный отзыв → `404`); `verify` возвращает `X-Accel-Expires` и отказывает для проекта `_tl`. Новая таблица `access_sessions` (миграция `20261221_0003`), маршруты `POST /access-sessions/ping` (cookie сессии `tl_session`, визиты преподавателя не учитываются) и `GET /projects/{project_name}/access-sessions?from=&to=`, переменная `ACCESS_SESSION_TTL_MINUTES` (по умолчанию `30`).
