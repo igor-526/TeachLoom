@@ -25,7 +25,7 @@
     - `services/backend/Makefile` — `e5ad664251641a5a76d3a1308b875d399d89705e7f67bbd37fa4d8cb67cee594`
     - `AGENTS.md` — `c241cb89066dece5f538bcf0c71811001dea1ef281e95755175d062f329d7630`
     - `docs/tasks/009_access_analytics.md` — `0ce168fb59f6a4cde9dbbdeec4ad0c88cfdf848388d0a0e6e58d292e3eabaaa4`
-- Статус: PASS (Проход 3), синхронизировано и архивировано, версия 0.1.2 от 2026-12-21.
+- Статус: PASS (Проход 3), синхронизировано и архивировано, версия 0.1.2 от 2026-12-21 выпущена и развёрнута на прод, системный nginx обновлён.
 
 ## Правила совместного заполнения
 - Общий файл совпадает именем с задачей. Router создаёт заголовки до передачи.
@@ -112,6 +112,14 @@
 - `git diff --cached --check` и `openspec validate --all --strict` на снимке индекса — exit 0 (20/20). Коммит задачи `17492a8`.
 - По отчёту backend после повышения версии: проверки lock-файлов, lint и типизации, 307 тестов backend, 150 тестов frontend и сборка frontend прошли.
 - `git commit -m 'Release 0.1.2'` — `63153f0`; локальный аннотированный тег `0.1.2` на этом коммите. Для публикации согласована только ветка `main`.
+
+### Релиз 0.1.2 — 2026-12-21
+- По команде пользователя «релизить, отслеживать и корректировать системный nginx»: `git push origin 0.1.2`, fast-forward `release` до `45b8958` (`git push origin main:release`).
+- Workflow «Deploy release», run `50786801603`: проверки backend/frontend, сборка обоих образов и деплой — success. На сервере образы `sha-45b8958`, `/health` → `ok`, frontend → `200`.
+- Системный nginx инстанса `eashesterikova` (через root-сессию screen): `/etc/nginx/conf.d/teachloom-presentations-maps.conf`, `/var/www/teachloom/heartbeat.js` (sha256 совпадает с тегом `0.1.2`), зоны `eashesterikova_tl_auth`/`eashesterikova_tl_ping`, локация пинга, `/_tl/*`, кэш в `/_auth/verify`, `sub_filter` в `location /`; блоки certbot не тронуты. Бэкапы: `eashesterikova.conf.bak-20261221111150`, `eashesterikova.conf.bak-20261221111215`.
+- Первая попытка не прошла `nginx -t` (`proxy_pass` с URI в regex-локации пинга) и автоматически откатилась; исправлено адресом через переменную. Каталога `/var/cache/nginx` не было — создан вручную. Обе ошибки эталона исправлены в `docs/instructions/deploy.md`.
+- Smoke на сервере (`curl --resolve` к nginx, токены только в переменных): `/_tl/heartbeat.js` → `200`; `/_tl`, `/_tl/`, `meta.json` → `404`; проект без cookie → `401`; пинг без cookie → `401`, `GET` пинга → `403`; 45 пингов → 30×`401`, 15×`429`; вход по `?token=` → `200` `BYPASS`, cookie выдана, один тег heartbeat перед `</html>`; ассет ×3 → `MISS`/`HIT`/`HIT`; два пинга → `200`, второй без `Set-Cookie`, `ping_count = 2`; отзыв → `200`, повтор → `404`, verify и пинг после отзыва → `401`.
+- Тестовые ссылки `rel-0.1.2-smoke*` отозваны; одна сессия `rel-0.1.2-smoke` осталась в статистике. Временные файлы на сервере удалены.
 
 ## Planner
 ### Проход 1 — 2026-12-21

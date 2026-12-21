@@ -89,7 +89,7 @@ proxy_cache_path /var/cache/nginx/<prefix>_tl_auth levels=1:2 keys_zone=<prefix>
 limit_req_zone $binary_remote_addr zone=<prefix>_tl_ping:10m rate=60r/m;
 ```
 
-Каталог `/var/cache/nginx/<prefix>_tl_auth` nginx создаёт сам при запуске/перезагрузке (мастер-процесс выставляет владельца воркеров); кэш эфемерен.
+Последний уровень `/var/cache/nginx/<prefix>_tl_auth` nginx создаёт сам при запуске/перезагрузке (мастер-процесс выставляет владельца воркеров), но родительский `/var/cache/nginx` в пакете nginx Ubuntu отсутствует, а nginx создаёт каталоги кэша без промежуточных уровней. Создайте его один раз на сервер: `sudo install -d -m 0755 /var/cache/nginx`. Кэш эфемерен.
 
 ### 3. `server` домена презентаций
 
@@ -108,7 +108,9 @@ server {
         }
         limit_req zone=<prefix>_tl_ping burst=30 nodelay;
         limit_req_status 429;
-        proxy_pass http://127.0.0.1:<BACKEND_PORT>/access-sessions/ping;
+        # В regex-локации proxy_pass с URI допустим только через переменную, иначе nginx -t падает.
+        set $tl_ping_backend "127.0.0.1:<BACKEND_PORT>";
+        proxy_pass http://$tl_ping_backend/access-sessions/ping;
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
         proxy_set_header X-Original-URI $request_uri;
@@ -210,6 +212,6 @@ server {
 
 1. Выполните штатный релиз: `deploy.sh` применит миграцию (таблица `access_sessions`). До применения конфигурации nginx инстанс работает как раньше — без кэша и без пингов.
 2. Скопируйте скрипт: `sudo install -m 0644 .docker-compose/nginx/heartbeat.js /var/www/teachloom/heartbeat.js` (из репозитория той же версии).
-3. Один раз на сервер создайте `/etc/nginx/conf.d/teachloom-presentations-maps.conf` (шаг 1); для каждого инстанса добавьте зоны (шаг 2) и обновите `server` домена презентаций (шаг 3).
+3. Один раз на сервер создайте `/etc/nginx/conf.d/teachloom-presentations-maps.conf` (шаг 1) и каталог `/var/cache/nginx` (шаг 2); для каждого инстанса добавьте зоны (шаг 2) и обновите `server` домена презентаций (шаг 3).
 4. Проверьте и примените: `sudo nginx -t && sudo systemctl reload nginx`.
 5. Проверьте: `curl -sI https://<домен презентаций>/_tl/heartbeat.js` → `200`; `curl -s -o /dev/null -w '%{http_code}' -X POST https://<домен презентаций>/<project>/_tl/ping` без cookie → `401`; ассет проекта с cookie ссылки отдаёт `X-TL-Auth-Cache: MISS`, затем `HIT`.
