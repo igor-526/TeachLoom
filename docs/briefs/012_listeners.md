@@ -87,6 +87,17 @@
 - Сверены `students-backend`, `students-ui`, `frontend-navigation` с дельтами.
   Архив `openspec/changes/archive/2026-12-21-012-listeners/`, выполнено 21/21.
   `openspec validate --all --strict` → 0 (25/25), активных изменений нет.
+- Коммит задачи `148eed9`. Релиз 0.2.0 от 2026-12-21: новый раздел и расширение API,
+  включая ранее подготовленное обновление навигации 011. Коммит `ec1b477`,
+  аннотированный тег `0.2.0`. Версии пакетов и lock-файлов синхронизированы.
+- После повышения версии: backend `uv sync --locked`, ruff, `make lint`, basedpyright,
+  `make test` (434 теста, 99,26%); frontend lint, typecheck, тесты (237) и build → 0.
+- `git push --atomic` в `main`, `release` и тег → 0. `git ls-remote` подтвердил `ec1b477`.
+  GitHub Actions `Deploy release` №50843798186: первый запуск остановлен в
+  `StudentsScreen.test.tsx:385` (`pointer-events: none` при клике в тесте удаления).
+  `gh run rerun 50843798186 --failed` без изменений кода: проверки, публикация
+  обоих образов и деплой на сервер успешны (`gh run watch --exit-status` → 0).
+  Риск нестабильного теста остаётся. Итоговый отчёт отправлен только в `main`.
 
 ## Planner
 ### Проход 1 — 2026-12-21
