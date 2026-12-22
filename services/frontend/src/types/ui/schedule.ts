@@ -52,6 +52,8 @@ export type CalendarEventFormErrors = Partial<
 
 /** Занятие в виде, готовом для недельного календаря. */
 export type WeekCalendarEvent = {
+  /** Оформление по статусу; name равно null у занятия без статуса (плашка не выводится). */
+  status?: { name: string | null; color: string; contrastColor: string };
   id: string;
   title: string;
   start: Date;

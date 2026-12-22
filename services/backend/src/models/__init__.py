@@ -11,8 +11,10 @@ from .student_group_members import student_group_members_table
 from .student_groups import student_groups_table
 from .students import students_table
 from .teacher_entry_tickets import teacher_entry_tickets_table
+from .user_settings import user_settings_table
 
 __all__ = [
+    "user_settings_table",
     "access_sessions_table",
     "calendar_events_table",
     "calendar_template_events_table",

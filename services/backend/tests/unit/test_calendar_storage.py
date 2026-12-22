@@ -51,6 +51,7 @@ def test_calendar_events_table_metadata() -> None:
     assert set(columns.keys()) == {
         "id",
         "workspace_id",
+        "status_id",
         "student_id",
         "group_id",
         "starts_at",
@@ -69,11 +70,15 @@ def test_calendar_events_table_metadata() -> None:
     for name, target in targets.items():
         [foreign_key] = columns[name].foreign_keys
         assert foreign_key.target_fullname == target and foreign_key.ondelete == "RESTRICT"
+    assert columns.status_id.nullable
     assert _ddl(calendar_events_table) == {
+        "ix_calendar_events_status_id": (
+            "CREATE INDEX ix_calendar_events_status_id ON calendar_events (status_id) WHERE status_id IS NOT NULL"
+        ),
         "ix_calendar_events_workspace_id_starts_at": (
             "CREATE INDEX ix_calendar_events_workspace_id_starts_at ON calendar_events (workspace_id, starts_at) "
             "WHERE is_deleted = false"
-        )
+        ),
     }
     for table in (calendar_workspaces_table, calendar_events_table):
         assert not [item for item in table.constraints if isinstance(item, CheckConstraint)]
@@ -97,8 +102,11 @@ def test_calendar_migration(monkeypatch: pytest.MonkeyPatch) -> None:
         ("calendar_events", calendar_events_table),
     ):
         migrated = {item.name: item for item in tables[name]}
-        assert set(migrated) == set(table.c.keys())
+        # Миграция 0008 добавляет status_id после создания таблицы в 0006.
+        assert set(migrated) == set(table.c.keys()) - {"status_id"}
         for column in table.c:
+            if column.name == "status_id":
+                continue
             assert migrated[column.name].nullable == column.nullable, f"{name}.{column.name}"
             if isinstance(column.type, String):
                 assert migrated[column.name].type.length == column.type.length

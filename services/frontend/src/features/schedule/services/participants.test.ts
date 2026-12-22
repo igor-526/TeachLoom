@@ -1,3 +1,4 @@
+import { settings } from "@/test/calendarStatuses";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setApiNotifier } from "@/lib/notifications";
@@ -94,6 +95,7 @@ describe("participants service", () => {
         {
           id: "e1",
           workspace_id: "w",
+          status_id: null,
           student_id: IVANOV.id,
           group_id: null,
           starts_at: "2026-12-22T07:00:00Z",
@@ -101,11 +103,13 @@ describe("participants service", () => {
         },
       ],
       PARTICIPANTS,
+      settings,
     );
     expect(events).toEqual([
       {
         id: "e1",
         title: "Иванов Иван П.",
+        status: { name: null, color: "#475569", contrastColor: "#FFFFFF" },
         start: new Date("2026-12-22T07:00:00Z"),
         end: new Date("2026-12-22T08:00:00Z"),
       },

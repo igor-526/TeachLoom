@@ -11,6 +11,7 @@ class CalendarEventCard(BaseSchema):
     """Карточка разового занятия; имена ученика и группы клиент берёт из их справочников."""
 
     id: UUID = Field(default=..., description="Идентификатор занятия")
+    status_id: UUID | None = Field(default=..., description="Идентификатор статуса, null для занятия без статуса")
     workspace_id: UUID = Field(default=..., description="Идентификатор воркспейса занятия")
     student_id: UUID | None = Field(default=..., description="Идентификатор ученика; null — занятие с группой")
     group_id: UUID | None = Field(
@@ -53,3 +54,9 @@ class CalendarEventDeleteResponse(BaseSchema):
     """Ответ об успешном мягком удалении занятия."""
 
     status: Literal["ok"] = Field(default="ok", description="Статус успешного удаления занятия")
+
+
+class CalendarEventStatusRequest(BaseSchema):
+    """Выбор статуса для конкретного занятия расписания."""
+
+    status_id: UUID | None = Field(default=..., description="Идентификатор статуса, явный null для снятия")

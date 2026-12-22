@@ -1,0 +1,67 @@
+.status-settings.ant-card {
+  display: flex;
+  flex-direction: column;
+  max-width: 600px;
+  min-height: 0;
+}
+
+.status-settings .ant-card-head {
+  flex: none;
+}
+
+.status-settings .ant-card-head-title {
+  white-space: normal;
+}
+
+.status-settings .ant-card-body {
+  overflow: auto;
+  padding: 12px;
+}
+
+.status-settings__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.status-settings__row + .status-settings__row {
+  border-top: 1px solid #f0f0f0;
+}
+
+.status-settings__row--dragging {
+  opacity: 0.5;
+}
+
+.status-settings__row--drop-before {
+  box-shadow: inset 0 2px 0 #1677ff;
+}
+
+.status-settings__row--drop-after {
+  box-shadow: inset 0 -2px 0 #1677ff;
+}
+
+.status-settings .status-settings__handle {
+  flex: none;
+  cursor: grab;
+}
+
+.status-settings .status-settings__open {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.status-settings__open .ant-badge-status-dot {
+  width: 12px;
+  height: 12px;
+}
+
+.status-colors__button.ant-btn {
+  flex: 1;
+  min-width: 0;
+}

@@ -25,6 +25,7 @@ from core.protocols.repositories import (
     StudentGroupRepositoryProtocol,
     StudentRepositoryProtocol,
     TeacherEntryTicketRepositoryProtocol,
+    UserSettingRepositoryProtocol,
 )
 from repositories import (
     AccessSessionRepository,
@@ -40,6 +41,7 @@ from repositories import (
     StudentGroupRepository,
     StudentRepository,
     TeacherEntryTicketRepository,
+    UserSettingRepository,
 )
 from utils.database import get_session
 
@@ -120,3 +122,9 @@ def get_calendar_template_event_repository(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> CalendarTemplateEventRepositoryProtocol:
     return CalendarTemplateEventRepository(session)
+
+
+def get_user_setting_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> UserSettingRepositoryProtocol:
+    return UserSettingRepository(session)

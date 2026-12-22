@@ -13,8 +13,10 @@ from .student_group_member_repository import StudentGroupMemberRepository
 from .student_group_repository import StudentGroupRepository
 from .student_repository import StudentRepository
 from .teacher_entry_ticket_repository import TeacherEntryTicketRepository
+from .user_setting_repository import UserSettingRepository
 
 __all__ = [
+    "UserSettingRepository",
     "AbstractRepository",
     "AccessSessionRepository",
     "CalendarEventRepository",

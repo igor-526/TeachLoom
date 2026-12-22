@@ -29,3 +29,9 @@ class CalendarEventRepositoryProtocol(BaseRepositoryProtocol[CalendarEvent], Pro
     async def soft_delete_for_workspace(self, workspace_id: UUID) -> None:
         """Мягко удаляет все не удалённые занятия воркспейса."""
         ...
+
+    async def update_status_active(self, event_id: UUID, status_id: UUID | None) -> CalendarEvent | None: ...
+
+    async def clear_status(self, status_id: UUID) -> None:
+        """Снимает статус со всех занятий, в том числе мягко удалённых."""
+        ...

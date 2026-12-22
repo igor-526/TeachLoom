@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
-from core.entities import CalendarWorkspace
+from core.entities import CALENDAR_EVENT_STATUSES_KEY, CalendarWorkspace, UserSetting
 from core.exceptions import ClientError, NotFoundError
 from core.schemas.api import CalendarEventCreateRequest, CalendarEventDeleteResponse, CalendarEventTimeRequest
 from core.services import CalendarEventService
@@ -259,3 +260,51 @@ async def test_operations_require_their_repositories(store: CalendarStore, works
     with pytest.raises(RuntimeError, match="без репозитория групп"):
         await partial.create_event(workspace.id, _create(group_id=uuid4()))
     assert store.events == {}
+
+
+def _user_setting_repository(store: CalendarStore, setting: UserSetting | None) -> AsyncMock:
+    async def get_by_key(key: str, *, for_update: bool = False) -> UserSetting | None:
+        store.calls.append(f"user_settings.get_by_key({key}, for_update={for_update})")
+        return setting
+
+    repository = AsyncMock()
+    repository.get_by_key.side_effect = get_by_key
+    return repository
+
+
+async def test_change_status_locks_schedule_then_setting(store: CalendarStore, workspace: CalendarWorkspace) -> None:
+    status_id = uuid4()
+    setting = UserSetting(
+        key=CALENDAR_EVENT_STATUSES_KEY, value=[{"id": str(status_id), "name": "Готово", "color": "green"}]
+    )
+    event = store.add_event(workspace, _at(1, 10), _at(1, 11), group_id=store.students.add_group("Английский").id)
+    service = CalendarEventService(
+        calendar_event_repository(store),
+        workspace_repository=calendar_workspace_repository(store),
+        user_setting_repository=_user_setting_repository(store, setting),
+    )
+    assert (await service.change_event_status(event.id, status_id)).status_id == status_id
+    assert store.calls == [
+        "workspaces.lock",
+        f"user_settings.get_by_key({CALENDAR_EVENT_STATUSES_KEY}, for_update=True)",
+        "events.update_status_active",
+    ]
+    assert (await service.change_event_status(event.id, None)).status_id is None
+    with pytest.raises(ClientError, match="^Указан несуществующий статус$"):
+        await service.change_event_status(event.id, uuid4())
+    with pytest.raises(NotFoundError, match="^Занятие не найдено$"):
+        await service.change_event_status(uuid4(), status_id)
+    assert store.events[event.id].status_id is None
+
+
+async def test_change_status_requires_setting(store: CalendarStore, workspace: CalendarWorkspace) -> None:
+    event = store.add_event(workspace, _at(1, 10), _at(1, 11), group_id=store.students.add_group("Английский").id)
+    events, workspaces = calendar_event_repository(store), calendar_workspace_repository(store)
+    missing = CalendarEventService(
+        events, workspace_repository=workspaces, user_setting_repository=_user_setting_repository(store, None)
+    )
+    with pytest.raises(NotFoundError, match="^Настройка статусов занятий не найдена$"):
+        await missing.change_event_status(event.id, None)
+    with pytest.raises(RuntimeError, match="без репозитория настроек"):
+        await CalendarEventService(events, workspace_repository=workspaces).change_event_status(event.id, None)
+    assert "events.update_status_active" not in store.calls

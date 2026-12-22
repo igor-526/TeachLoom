@@ -22,6 +22,7 @@ from api.responses import ERROR_CONTENT
 from api.student_groups import router as student_groups_router
 from api.students import router as students_router
 from api.teacher_entry import router as teacher_entry_router
+from api.user_settings import router as user_settings_router
 from core.exceptions import ClientError, NotFoundError, UnauthorizedError
 from settings import settings
 from utils.configure_sentry import configure_sentry
@@ -72,6 +73,7 @@ app.include_router(students_router)
 app.include_router(student_groups_router)
 app.include_router(calendar_workspaces_router)
 app.include_router(calendar_events_router)
+app.include_router(user_settings_router)
 app.include_router(calendar_templates_router)
 app.include_router(calendar_template_weeks_router)
 app.include_router(calendar_template_events_router)

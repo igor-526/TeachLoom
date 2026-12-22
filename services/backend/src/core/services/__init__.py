@@ -1,6 +1,7 @@
 from .access_session_service import AccessSessionService
 from .auth_service import AuthService
 from .calendar_event_service import CalendarEventService
+from .calendar_status_settings_service import CalendarStatusSettingsService
 from .calendar_template_event_service import CalendarTemplateEventService
 from .calendar_template_service import CalendarTemplateService
 from .calendar_template_week_service import CalendarTemplateWeekService
@@ -16,6 +17,7 @@ __all__ = [
     "AccessSessionService",
     "AuthService",
     "CalendarEventService",
+    "CalendarStatusSettingsService",
     "CalendarTemplateEventService",
     "CalendarTemplateService",
     "CalendarTemplateWeekService",

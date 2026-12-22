@@ -44,8 +44,8 @@ export function ScheduleScreen() {
   const interactions = useEventInteractions(weekEvents.reload);
 
   const calendarEvents = useMemo(
-    () => buildWeekCalendarEvents(weekEvents.events, participants.participants),
-    [participants.participants, weekEvents.events],
+    () => buildWeekCalendarEvents(weekEvents.events, participants.participants, weekEvents.settings),
+    [participants.participants, weekEvents.events, weekEvents.settings],
   );
   const axis = useMemo(
     () => computeTimeAxisBounds(calendarEvents, week),
@@ -171,7 +171,11 @@ export function ScheduleScreen() {
       </TableViewLayout>
 
       <EventContextMenuDropdown
-        menu={menu}
+        menu={menu && weekEvents.events.some((event) => event.id === menu.eventId) ? menu : null}
+        settings={weekEvents.settings}
+        statusId={weekEvents.events.find((event) => event.id === menu?.eventId)?.status_id ?? null}
+        onStatusChange={weekEvents.changeStatus}
+        busy={weekEvents.savingStatus || weekEvents.loading}
         onClose={() => setMenu(null)}
         onDelete={interactions.removeEvent}
       />

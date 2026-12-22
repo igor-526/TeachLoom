@@ -1,3 +1,4 @@
+import { settings, status } from "@/test/calendarStatuses";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
@@ -28,6 +29,7 @@ const SCHOOL = { id: SCHOOL_ID, name: "Школа", is_main: false };
 const EVENT = {
   id: EVENT_ID,
   workspace_id: MAIN_ID,
+  status_id: null,
   student_id: null,
   group_id: "33333333-3333-4333-8333-333333333333",
   starts_at: "2026-12-22T07:00:00Z",
@@ -42,6 +44,7 @@ describe("schedule hooks", () => {
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
+    server.use(http.get(`${BASE}/user-settings/calendar-statuses`, () => HttpResponse.json(settings)));
     setApiNotifier({ error: errorNotifier, warning: warningNotifier });
     setTestUrl("/schedule");
   });
@@ -167,6 +170,72 @@ describe("schedule hooks", () => {
     expect(seen.map((item) => item.workspace)).toEqual([MAIN_ID, SCHOOL_ID, SCHOOL_ID, SCHOOL_ID]);
     expect(new Date(seen[1].from).getTime()).toBe(WEEK_1.start.getTime());
     expect(new Date(seen[2].from).getTime()).toBe(WEEK_2.start.getTime());
+  });
+
+  it("при неизвестном статусе повторяет оба чтения только один раз", async () => {
+    let weeks = 0;
+    let lists = 0;
+    server.use(
+      http.get(`${BASE}/user-settings/calendar-statuses`, () => {
+        lists++;
+        return HttpResponse.json(settings);
+      }),
+      http.get(`${BASE}/calendar-workspaces/:id/events`, () => {
+        weeks++;
+        return HttpResponse.json([{ ...EVENT, status_id: status.id }]);
+      }),
+    );
+    const { result } = renderHook(() => useWeekEvents(MAIN_ID, WEEK_1));
+    await waitFor(() => expect(result.current.error).toMatch(/Справочник статусов/));
+    expect([weeks, lists]).toEqual([2, 2]);
+  });
+
+  it("блокирует повтор назначения и игнорирует позднюю карточку предыдущей недели", async () => {
+    let writes = 0;
+    const response = Promise.withResolvers<Response>();
+    server.use(
+      http.get(`${BASE}/user-settings/calendar-statuses`, () => HttpResponse.json({ ...settings, statuses: [status] })),
+      http.get(`${BASE}/calendar-workspaces/:id/events`, () => HttpResponse.json([EVENT])),
+      http.post(`${BASE}/calendar-events/:id/status`, () => {
+        writes++;
+        return response.promise;
+      }),
+    );
+    const { result, rerender } = renderHook((week) => useWeekEvents(MAIN_ID, week), { initialProps: WEEK_1 });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => {
+      void result.current.changeStatus(EVENT_ID, status.id);
+      void result.current.changeStatus(EVENT_ID, status.id);
+    });
+    rerender(WEEK_2);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    response.resolve(HttpResponse.json({ ...EVENT, status_id: status.id }));
+    await waitFor(() => expect(result.current.savingStatus).toBe(false));
+    expect(writes).toBe(1);
+    expect(result.current.events[0].status_id).toBeNull();
+  });
+
+  it("отклонённое назначение перечитывает неделю и настройки", async () => {
+    let weeks = 0;
+    let lists = 0;
+    server.use(
+      http.get(`${BASE}/user-settings/calendar-statuses`, () => {
+        lists++;
+        return HttpResponse.json({ ...settings, statuses: [status] });
+      }),
+      http.get(`${BASE}/calendar-workspaces/:id/events`, () => {
+        weeks++;
+        return HttpResponse.json([EVENT]);
+      }),
+      http.post(`${BASE}/calendar-events/:id/status`, () =>
+        HttpResponse.json({ detail: "Статус удалён" }, { status: 400 })),
+    );
+    const { result } = renderHook(() => useWeekEvents(MAIN_ID, WEEK_1));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => result.current.changeStatus(EVENT_ID, status.id));
+    await waitFor(() => expect([weeks, lists]).toEqual([2, 2]));
+    expect(errorNotifier).toHaveBeenCalledWith("Статус удалён");
+    expect(result.current.events[0].status_id).toBeNull();
   });
 
   it("useWeekEvents показывает ошибку загрузки занятий", async () => {

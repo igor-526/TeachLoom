@@ -43,6 +43,10 @@ export function resolveScheduleErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
     return error.detail;
   }
+  if (error instanceof z.ZodError) {
+    notifyApiError(500, INVALID_RESPONSE_MESSAGE);
+    return INVALID_RESPONSE_MESSAGE;
+  }
   if (error instanceof InvalidResponseError) {
     return error.message;
   }

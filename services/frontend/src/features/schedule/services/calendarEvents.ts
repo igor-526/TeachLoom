@@ -18,6 +18,7 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 export const CalendarEventCardSchema = z.looseObject({
   id: z.string(),
   workspace_id: z.string(),
+  status_id: z.uuid().nullable(),
   student_id: z.string().nullable(),
   group_id: z.string().nullable(),
   starts_at: z.iso.datetime({ offset: true }),
@@ -188,4 +189,12 @@ export async function deleteCalendarEvent(
     method: "DELETE",
   });
   return parseOrThrow(EventDeleteResponseSchema, raw);
+}
+
+export async function changeCalendarEventStatus(eventId: string, statusId: string | null) {
+  const raw = await apiFetch(`/calendar-events/${encodeURIComponent(eventId)}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status_id: statusId }),
+  });
+  return parseOrThrow(CalendarEventCardSchema, raw);
 }

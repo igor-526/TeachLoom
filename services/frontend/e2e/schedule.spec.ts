@@ -339,7 +339,7 @@ test("расписание: воркспейс, создание через «+�
   const confirm = page.getByRole("dialog", { name: "Удалить занятие?" });
   const remove = page.getByRole("menuitem", { name: "Удалить занятие" });
   const contextMenu = page.getByRole("menu").filter({ has: remove });
-  await expect(contextMenu.getByRole("menuitem")).toHaveCount(1);
+  await expect(contextMenu.getByRole("menuitem", {name: "Без статуса"})).toBeDisabled();
   await expect(remove).toBeVisible();
   await expect(remove).toBeInViewport({ ratio: 1 });
   await expect(confirm).toBeHidden();
@@ -443,4 +443,191 @@ test("расписание: документ не прокручивается, 
     .toBe(true);
   expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+async function expectEventColors(event: Locator, background: string) {
+  await expect.poll(() => event.evaluate((element) => {
+    let node: Element | null = element;
+    while (node && getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)") {
+      node = node.parentElement;
+    }
+    return node && getComputedStyle(node).backgroundColor;
+  })).toBe(background);
+  await expect(event.locator(".schedule-event__time")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(event.locator(".schedule-event__title")).toHaveCSS("color", "rgb(255, 255, 255)");
+}
+
+/** Плашка статуса: текст и title — название, фон — contrast_color, текст — цвет статуса; время видно рядом. */
+async function expectStatusBadge(event: Locator, name: string | null, color?: string) {
+  const badge = event.locator(".schedule-event__status");
+  if (name === null) {
+    await expect(badge).toHaveCount(0);
+    return;
+  }
+  await expect(badge).toHaveText(name);
+  await expect(badge).toHaveAttribute("title", name);
+  await expect(badge).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(badge).toHaveCSS("color", color!);
+  await expect(event.locator(".schedule-event__time")).toBeVisible();
+}
+
+function statusRows(page: Page): Locator {
+  return page.locator(".status-settings__open");
+}
+
+test("статусы занятий: настройки, ПКМ, перенос и удаление во всех воркспейсах", async ({ page, request }) => {
+  await signIn(page, request);
+  const stamp = Date.now();
+  const name = `E2E статус ${stamp}`;
+  const renamed = `E2E отмена ${stamp}`;
+  const workspaces: string[] = [];
+  let groupId: string | undefined;
+  const url = `${API_BASE_URL}/user-settings/calendar-statuses`;
+  const getSettings = async () => {
+    const response = await request.get(url);
+    expect(response.status()).toBe(200);
+    return await response.json() as { id: string; statuses: { id: string; name: string }[] };
+  };
+  const second = `E2E порядок ${stamp}`;
+  // В живой БД могут быть статусы пользователя: после сценария их порядок должен вернуться.
+  const initialIds = (await getSettings()).statuses.map(({ id }) => id);
+  try {
+    const group = await request.post(`${API_BASE_URL}/student-groups`, {
+      data: { name: `E2E группа ${stamp}`, comment: "", student_ids: [] },
+    });
+    expect(group.status()).toBe(200);
+    groupId = (await group.json() as IdCard).id;
+    for (let index = 0; index < 2; index++) {
+      const workspace = await request.post(`${API_BASE_URL}/calendar-workspaces`, {
+        data: { name: `E2E статус ${index} ${stamp}` },
+      });
+      expect(workspace.status()).toBe(200);
+      const id = (await workspace.json() as IdCard).id;
+      workspaces.push(id);
+      const lesson = await request.post(`${API_BASE_URL}/calendar-workspaces/${id}/events`, {
+        data: {
+          student_id: null,
+          group_id: groupId,
+          starts_at: `${TUESDAY}T10:00:00Z`,
+          ends_at: `${TUESDAY}T11:00:00Z`,
+        },
+      });
+      expect(lesson.status()).toBe(200);
+    }
+    await page.goto("/schedule");
+    await page.getByRole("link", { name: "Настройки" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.reload();
+    await expect(page.locator(".ant-menu-item-selected")).toHaveText(["Настройки"]);
+    await page.getByRole("button", { name: "Добавить статус" }).click();
+    const modal = page.getByRole("dialog");
+    await modal.getByLabel("Название").fill(name);
+    const colors = modal.getByRole("group", { name: "Цвет" }).getByRole("button");
+    await expect(colors).toHaveText(["Синий", "Зелёный", "Красный", "Оранжевый"]);
+    await expect(colors.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(colors.first()).toHaveCSS("background-color", "rgb(29, 78, 216)");
+    const green = modal.getByRole("button", { name: "Зелёный" });
+    await expect(green).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(green).toHaveCSS("color", "rgb(21, 128, 61)");
+    await green.click();
+    await expect(green).toHaveAttribute("aria-pressed", "true");
+    await expect(green).toHaveCSS("background-color", "rgb(21, 128, 61)");
+    await expect(colors.first()).toHaveAttribute("aria-pressed", "false");
+    await modal.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Добавить статус" }).click();
+    await modal.getByLabel("Название").fill(second);
+    await modal.getByRole("button", { name: "Оранжевый" }).click();
+    await modal.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.getByRole("button", { name: second, exact: true })).toBeVisible();
+    await expect(statusRows(page).last()).toHaveText(second);
+
+    // Перетаскивание за ручку в верхнюю половину строки name ставит second перед ней.
+    const handle = page.getByRole("button", { name: `Переместить статус «${second}»` });
+    const target = page.locator(".status-settings__row").filter({ hasText: name });
+    const reorder = page.waitForResponse((response) =>
+      response.url().endsWith("/calendar-statuses/order") && response.request().method() === "POST");
+    await handle.dragTo(target, { targetPosition: { x: 40, y: 4 } });
+    expect((await reorder).status()).toBe(200);
+    const ordered = [...(await statusRows(page).allTextContents())];
+    expect(ordered.slice(-2)).toEqual([second, name]);
+    await page.reload();
+    await expect(statusRows(page)).toHaveText(ordered);
+
+    // Стрелка вниз на ручке возвращает second в конец, фокус остаётся на его ручке; ещё одна — без запроса.
+    await handle.focus();
+    const keyboardReorder = page.waitForResponse((response) => response.url().endsWith("/calendar-statuses/order"));
+    await page.keyboard.press("ArrowDown");
+    expect((await keyboardReorder).status()).toBe(200);
+    await expect(statusRows(page).last()).toHaveText(second);
+    await expect(handle).toBeFocused();
+    // Для проверки меню снова ставим second перед name.
+    const keyboardBack = page.waitForResponse((response) => response.url().endsWith("/calendar-statuses/order"));
+    await page.keyboard.press("ArrowUp");
+    expect((await keyboardBack).status()).toBe(200);
+    await expect(statusRows(page)).toHaveText(ordered);
+
+    const event = calendar(page).locator(".schedule-event");
+    for (const [index, id] of workspaces.entries()) {
+      await page.goto(`/schedule?week=${WEEK}&workspace=${id}`);
+      await expectStatusBadge(event, null);
+      await expectEventColors(event, "rgb(71, 85, 105)");
+      await event.click({ button: "right" });
+      if (index === 0) {
+        await expect(page.locator(".ant-dropdown").getByRole("menuitem"))
+          .toHaveText(["Без статуса", ...ordered, "Удалить занятие"]);
+      }
+      await page.getByRole("menuitem", { name, exact: true }).click();
+      await expectStatusBadge(event, name, "rgb(21, 128, 61)");
+      await expectEventColors(event, "rgb(21, 128, 61)");
+    }
+    const from = await center(event);
+    const thursday = await center(dayCell(page, THURSDAY));
+    const move = page.waitForResponse(isTimeChange);
+    await drag(page, from, { x: thursday.x, y: from.y });
+    expect((await move).status()).toBe(200);
+    await page.reload();
+    await expectStatusBadge(dayCell(page, THURSDAY).locator(".schedule-event"), name, "rgb(21, 128, 61)");
+    await page.getByRole("link", { name: "Настройки" }).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await modal.getByLabel("Название").fill(renamed);
+    await expect(modal.getByRole("button", { name: "Зелёный" })).toHaveAttribute("aria-pressed", "true");
+    await modal.getByRole("button", { name: "Красный" }).click();
+    await modal.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.getByRole("button", { name: renamed, exact: true })).toBeVisible();
+    await expect(statusRows(page)).toHaveText(ordered.map((item) => item === name ? renamed : item));
+    for (const id of workspaces) {
+      await page.goto(`/schedule?week=${WEEK}&workspace=${id}`);
+      await expectStatusBadge(event, renamed, "rgb(185, 28, 28)");
+      await expectEventColors(event, "rgb(185, 28, 28)");
+    }
+    await page.getByRole("link", { name: "Настройки" }).click();
+    await page.getByRole("button", { name: renamed, exact: true }).click();
+    await modal.getByRole("button", { name: "Удалить" }).click();
+    await page.getByRole("dialog", { name: "Удалить статус?" }).getByRole("button", { name: "Удалить" }).click();
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByRole("button", { name: renamed, exact: true })).toHaveCount(0);
+    for (const id of workspaces) {
+      await page.goto(`/schedule?week=${WEEK}&workspace=${id}`);
+      await expectStatusBadge(event, null);
+      await expectEventColors(event, "rgb(71, 85, 105)");
+    }
+  } finally {
+    const data = await getSettings();
+    const own = data.statuses.filter((item) => [name, renamed, second].includes(item.name));
+    for (const status of own) {
+      await request.post(`${API_BASE_URL}/user-settings/${data.id}/calendar-statuses/remove`, { data: { id: status.id } });
+    }
+    const rest = (await getSettings()).statuses.map(({ id }) => id);
+    const restored = initialIds.filter((id) => rest.includes(id));
+    if (restored.length === rest.length && restored.some((id, index) => id !== rest[index])) {
+      await request.post(`${API_BASE_URL}/user-settings/${data.id}/calendar-statuses/order`, { data: { ids: restored } });
+    }
+    expect((await getSettings()).statuses.map(({ id }) => id)).toEqual(restored);
+    for (const id of workspaces) {
+      await request.delete(`${API_BASE_URL}/calendar-workspaces/${id}`);
+    }
+    if (groupId) await request.delete(`${API_BASE_URL}/student-groups/${groupId}`);
+  }
 });

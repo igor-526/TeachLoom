@@ -62,6 +62,17 @@ export function buildWeekCalendarOptions({
       title: event.title,
       start: event.start,
       end: event.end,
+      ...(event.status && {
+        color: event.status.color,
+        contrastColor: event.status.contrastColor,
+        ...(event.status.name !== null && {
+          extendedProps: {
+            statusName: event.status.name,
+            statusColor: event.status.color,
+            statusContrastColor: event.status.contrastColor,
+          },
+        }),
+      }),
     })),
   };
 }
@@ -133,10 +144,24 @@ export function WeekCalendar({
           }}
           eventContent={(info) => (
             <div className="schedule-event">
-              <div className="schedule-event__time">
-                {info.event.start && info.event.end
-                  ? formatTimeRange(info.event.start, info.event.end)
-                  : info.timeText}
+              <div className="schedule-event__head">
+                <div className="schedule-event__time">
+                  {info.event.start && info.event.end
+                    ? formatTimeRange(info.event.start, info.event.end)
+                    : info.timeText}
+                </div>
+                {info.event.extendedProps.statusName && (
+                  <span
+                    className="schedule-event__status"
+                    title={info.event.extendedProps.statusName}
+                    style={{
+                      background: info.event.extendedProps.statusContrastColor,
+                      color: info.event.extendedProps.statusColor,
+                    }}
+                  >
+                    {info.event.extendedProps.statusName}
+                  </span>
+                )}
               </div>
               <div className="schedule-event__title">{info.event.title}</div>
             </div>

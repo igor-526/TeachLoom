@@ -18,12 +18,14 @@ from core.protocols.repositories import (
     StudentGroupRepositoryProtocol,
     StudentRepositoryProtocol,
     TeacherEntryTicketRepositoryProtocol,
+    UserSettingRepositoryProtocol,
 )
 from core.protocols.utils import ProjectsReaderProtocol, SecurityProtocol
 from core.services import (
     AccessSessionService,
     AuthService,
     CalendarEventService,
+    CalendarStatusSettingsService,
     CalendarTemplateEventService,
     CalendarTemplateService,
     CalendarTemplateWeekService,
@@ -49,6 +51,7 @@ from depends.repositories import (
     get_student_group_repository,
     get_student_repository,
     get_teacher_entry_ticket_repository,
+    get_user_setting_repository,
 )
 from depends.utils import get_projects_reader, get_security
 from settings import auth_settings, project_access_settings
@@ -286,4 +289,27 @@ def get_calendar_template_event_create_service(
         template_repository=template_repository,
         student_repository=student_repository,
         group_repository=group_repository,
+    )
+
+
+def get_calendar_status_settings_service(
+    user_setting_repository: Annotated[UserSettingRepositoryProtocol, Depends(get_user_setting_repository)],
+) -> CalendarStatusSettingsService:
+    return CalendarStatusSettingsService(user_setting_repository)
+
+
+def get_calendar_status_remove_service(
+    user_setting_repository: Annotated[UserSettingRepositoryProtocol, Depends(get_user_setting_repository)],
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+) -> CalendarStatusSettingsService:
+    return CalendarStatusSettingsService(user_setting_repository, event_repository=event_repository)
+
+
+def get_calendar_event_status_service(
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+    user_setting_repository: Annotated[UserSettingRepositoryProtocol, Depends(get_user_setting_repository)],
+) -> CalendarEventService:
+    return CalendarEventService(
+        event_repository, workspace_repository=workspace_repository, user_setting_repository=user_setting_repository
     )

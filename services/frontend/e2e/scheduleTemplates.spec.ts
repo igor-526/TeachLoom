@@ -312,7 +312,7 @@ test("шаблоны: цикл из двух недель, применение 
   await expect(dayCell(page, REF_WEDNESDAY).locator(".schedule-event")).toContainText("12:00–13:00");
   await expect(
     page.getByRole("navigation", { name: "Главное меню" }).getByRole("menuitem"),
-  ).toHaveText(["Проекты", "Расписание", "Ученики"]);
+  ).toHaveText(["Проекты", "Расписание", "Ученики", "Настройки"]);
   await expect(mainMenuSelected(page)).toHaveText(["Расписание"]);
 
   // Применение на пять недель: вторая занята и пропускается, цикл не сдвигается.
@@ -378,6 +378,7 @@ test("шаблоны: цикл из двух недель, применение 
   await expect(page.locator(".schedule-workspace-select")).toContainText(workspaceName);
   const startEvent = dayCell(page, START_WEEK).locator(".schedule-event");
   await expect(startEvent).toHaveCount(1);
+  await expect(startEvent.locator(".schedule-event__status")).toHaveCount(0);
   await expect(startEvent).toContainText("10:00–");
   await expect(calendar(page).locator(".schedule-event")).toHaveCount(1);
 

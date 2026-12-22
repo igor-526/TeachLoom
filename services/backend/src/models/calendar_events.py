@@ -33,6 +33,7 @@ calendar_events_table = Table(
     ),
     Column("starts_at", DateTime(timezone=True), nullable=False),
     Column("ends_at", DateTime(timezone=True), nullable=False),
+    Column("status_id", PG_UUID(as_uuid=True), nullable=True),
     *soft_delete_columns(),
     *timestamp_columns(),
 )
@@ -43,4 +44,10 @@ Index(
     calendar_events_table.c.workspace_id,
     calendar_events_table.c.starts_at,
     postgresql_where=calendar_events_table.c.is_deleted == false(),
+)
+
+Index(
+    "ix_calendar_events_status_id",
+    calendar_events_table.c.status_id,
+    postgresql_where=calendar_events_table.c.status_id.is_not(None),
 )

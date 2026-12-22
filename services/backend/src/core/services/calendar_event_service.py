@@ -1,13 +1,14 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from core.entities import CalendarEvent
+from core.entities import CALENDAR_EVENT_STATUSES_KEY, CalendarEvent, CalendarEventStatus
 from core.exceptions import ClientError, NotFoundError
 from core.protocols.repositories import (
     CalendarEventRepositoryProtocol,
     CalendarWorkspaceRepositoryProtocol,
     StudentGroupRepositoryProtocol,
     StudentRepositoryProtocol,
+    UserSettingRepositoryProtocol,
 )
 from core.schemas.api import (
     CalendarEventCard,
@@ -16,6 +17,7 @@ from core.schemas.api import (
     CalendarEventTimeRequest,
 )
 
+from .calendar_status_settings_service import CALENDAR_STATUS_SETTINGS_NOT_FOUND_DETAIL
 from .calendar_workspace_service import WORKSPACE_NOT_FOUND_DETAIL
 
 # Неделя сейчас и 6 недель сетки будущего вида «месяц».
@@ -24,7 +26,7 @@ EVENT_NOT_FOUND_DETAIL = "Занятие не найдено"
 
 
 class CalendarEventService:
-    """Сервис-владелец занятий расписания: список за интервал, создание, изменение времени и мягкое удаление."""
+    """Список и создание занятий, смена статуса, перенос и мягкое удаление."""
 
     def __init__(
         self,
@@ -33,13 +35,13 @@ class CalendarEventService:
         workspace_repository: CalendarWorkspaceRepositoryProtocol | None = None,
         student_repository: StudentRepositoryProtocol | None = None,
         group_repository: StudentGroupRepositoryProtocol | None = None,
+        user_setting_repository: UserSettingRepositoryProtocol | None = None,
     ) -> None:
         self._events = event_repository
-        # Воркспейсы нужны списку, созданию и изменению времени (блокировка записи), ученики и группы —
-        # только созданию; удаление работает только с занятием.
         self._workspace_repository = workspace_repository
         self._student_repository = student_repository
         self._group_repository = group_repository
+        self._user_setting_repository = user_setting_repository
 
     @property
     def _workspaces(self) -> CalendarWorkspaceRepositoryProtocol:
@@ -59,11 +61,18 @@ class CalendarEventService:
             raise RuntimeError("CalendarEventService собран без репозитория групп")
         return self._group_repository
 
+    @property
+    def _user_settings(self) -> UserSettingRepositoryProtocol:
+        if self._user_setting_repository is None:
+            raise RuntimeError("CalendarEventService собран без репозитория настроек")
+        return self._user_setting_repository
+
     @staticmethod
     def _to_card(event: CalendarEvent) -> CalendarEventCard:
         return CalendarEventCard(
             id=event.id,
             workspace_id=event.workspace_id,
+            status_id=event.status_id,
             student_id=event.student_id,
             group_id=event.group_id,
             starts_at=event.starts_at.astimezone(UTC),
@@ -131,3 +140,17 @@ class CalendarEventService:
         if not await self._events.soft_delete_active(event_id):
             raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
         return CalendarEventDeleteResponse()
+
+    async def change_event_status(self, event_id: UUID, status_id: UUID | None) -> CalendarEventCard:
+        await self._workspaces.lock()
+        # Порядок блокировок: расписание, затем строка настройки. Удаление статуса блокирует ту же строку,
+        # поэтому до конца транзакции назначаемый статус не исчезнет из справочника.
+        setting = await self._user_settings.get_by_key(CALENDAR_EVENT_STATUSES_KEY, for_update=True)
+        if setting is None:
+            raise NotFoundError(CALENDAR_STATUS_SETTINGS_NOT_FOUND_DETAIL)
+        if status_id is not None and not CalendarEventStatus.contains(setting.value, status_id):
+            raise ClientError("Указан несуществующий статус")
+        event = await self._events.update_status_active(event_id, status_id)
+        if event is None:
+            raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
+        return self._to_card(event)

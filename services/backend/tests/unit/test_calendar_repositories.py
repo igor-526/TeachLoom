@@ -242,3 +242,23 @@ async def test_acquire_seeding_lock() -> None:
     assert (
         _sql(session, literal=True) == f"SELECT pg_advisory_xact_lock({SEEDING_LOCK_KEY}) AS pg_advisory_xact_lock_1"
     )
+
+
+async def test_setting_lock_and_conditional_event_update() -> None:
+    from depends.repositories import get_user_setting_repository
+
+    session = _make_session([{"key": "calendar.event_statuses", "id": uuid4(), "value": []}])
+    repo = get_user_setting_repository(session)
+    assert await repo.get_by_key("calendar.event_statuses") is not None
+    assert "FOR UPDATE" not in _sql(session)
+    await repo.get_by_key("calendar.event_statuses", for_update=True)
+    assert "FOR UPDATE" in _sql(session)
+    status_id = uuid4()
+    session = _make_session([_event_row(status_id=status_id)])
+    events = get_calendar_event_repository(session)
+    event = await events.update_status_active(uuid4(), status_id)
+    assert event and event.status_id == status_id
+    assert "is_deleted = false" in _sql(session) and "starts_at=" not in _sql(session)
+    await events.clear_status(status_id)
+    assert "WHERE calendar_events.status_id =" in _sql(session) and "is_deleted" not in _sql(session)
+    assert _params(session)["status_id"] is None

@@ -55,7 +55,7 @@ describe("MainScreenLayout", () => {
     );
   });
 
-  it("показывает пункты «Проекты», «Расписание» и «Ученики» в этом порядке", () => {
+  it("показывает пункты «Проекты», «Расписание», «Ученики» и «Настройки» в этом порядке", () => {
     render(<MainScreenLayout>Контент</MainScreenLayout>);
 
     const nav = screen.getByRole("navigation", { name: "Главное меню" });
@@ -64,9 +64,11 @@ describe("MainScreenLayout", () => {
       "Проекты",
       "Расписание",
       "Ученики",
+      "Настройки",
     ]);
     expect(links[1]).toHaveAttribute("href", "/schedule");
     expect(links[2]).toHaveAttribute("href", "/students");
+    expect(links[3]).toHaveAttribute("href", "/settings");
     expect(links[1].closest(".ant-menu-item")?.querySelector(".anticon-calendar")).not.toBeNull();
   });
 
@@ -78,6 +80,9 @@ describe("MainScreenLayout", () => {
     ["/schedule", "Расписание"],
     ["/schedule/x", "Расписание"],
     ["/schedulex", "Проекты"],
+    ["/settings", "Настройки"],
+    ["/settings/x", "Настройки"],
+    ["/settingsx", "Проекты"],
   ])("выделяет пункт меню по маршруту %s", (pathname, expected) => {
     navigation.pathname = pathname;
     render(<MainScreenLayout>Контент</MainScreenLayout>);

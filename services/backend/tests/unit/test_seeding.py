@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from types import TracebackType
 from typing import Any, cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.entities import UserSetting
 from core.protocols.repositories import BaseRepositoryProtocol, CalendarWorkspaceRepositoryProtocol
 from core.services.calendar_workspace_service import MAIN_WORKSPACE_ID, MAIN_WORKSPACE_NAME
 from main import app
@@ -99,9 +100,17 @@ class FakeSession:
     def begin(self) -> FakeTransaction:
         return FakeTransaction(self.log)
 
-    async def execute(self, stmt: Any) -> None:
+    async def flush(self) -> None:
+        self.log.append("flush")
+
+    async def execute(self, stmt: Any) -> Any:
         sql = str(stmt.compile(dialect=postgresql.dialect()))
         self.statements.append(stmt)
+        if sql.startswith("SELECT user_settings"):
+            self.log.append("read-setting")
+            result = MagicMock()
+            result.mappings.return_value.first.return_value = None
+            return result
         self.log.append("lock" if "pg_advisory_xact_lock" in sql else "upsert" if sql.startswith("INSERT") else sql)
         if self.fail_on and self.fail_on in self.log[-1]:
             raise RuntimeError("ошибка записи")
@@ -111,7 +120,11 @@ async def test_run_seeding_single_transaction_under_lock() -> None:
     log: list[str] = []
     session = FakeSession(log)
     await run_seeding(session_factory=lambda: cast(AsyncSession, session))
-    assert log == ["open", "begin", "lock", "upsert", "commit", "close"]
+    assert log == ["open", "begin", "lock", "upsert", "read-setting", "upsert", "flush", "commit", "close"]
+    params = session.statements[3].compile(dialect=postgresql.dialect()).params
+    assert params["key"] == "calendar.event_statuses" and params["value"] == []
+    assert str(params["id"]) == "00000000-0000-4000-8000-000000000015"
+    assert params["name"] == "Статусы занятий в календаре"
     lock_stmt = session.statements[0].compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
     assert str(lock_stmt) == LOCK_SQL
     params = session.statements[1].compile(dialect=postgresql.dialect()).params
@@ -181,3 +194,21 @@ def test_core_does_not_depend_on_seeding() -> None:
 def test_base_repository_protocol_has_no_seeding_methods() -> None:
     assert not hasattr(BaseRepositoryProtocol, "upsert_many")
     assert not hasattr(CalendarWorkspaceRepositoryProtocol, "upsert_many")
+
+
+async def test_existing_setting_is_preserved_and_conflicting_uuid_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = AsyncMock()
+    source = json.loads(seeding.USER_SETTINGS_SEED_PATH.read_text(encoding="utf-8"))[0]
+    existing = UserSetting.model_validate({**source, "value": [{"name": "Сохранить"}]})
+    repo.get_by_key.return_value = existing
+    monkeypatch.setattr(seeding, "UserSettingRepository", lambda session: repo)
+    log: list[str] = []
+    await run_seeding(session_factory=lambda: cast(AsyncSession, FakeSession(log)))
+    assert log[-2:] == ["commit", "close"]
+    assert existing.value == [{"name": "Сохранить"}]
+    existing.id = uuid4()
+    with pytest.raises(ValueError, match="UUID настройки"):
+        await run_seeding(session_factory=lambda: cast(AsyncSession, FakeSession(log)))
+    assert log[-2:] == ["rollback", "close"]
+    repo.create.assert_not_awaited()
+    repo.update.assert_not_awaited()

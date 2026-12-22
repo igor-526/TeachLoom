@@ -110,6 +110,38 @@ describe("WeekCalendar", () => {
     expect(onEventContextMenu).toHaveBeenCalledWith({ eventId: "e1", left: 123, top: 456 });
   });
 
+  it("показывает плашку статуса с title рядом со временем, без статуса плашки нет", () => {
+    const onEventContextMenu = vi.fn();
+    const short = { start: new Date(2026, 11, 23, 10, 0), end: new Date(2026, 11, 23, 10, 30) };
+    render(
+      <WeekCalendar
+        monday={MONDAY}
+        axis={{ slotMinTime: "09:00:00", slotMaxTime: "21:00:00" }}
+        events={[
+          { ...EVENTS[0], status: { name: "Проведено", color: "#15803D", contrastColor: "#FFFFFF" } },
+          { ...short, id: "e2", title: "Петров Пётр", status: { name: null, color: "#475569", contrastColor: "#FFFFFF" } },
+        ]}
+        onAddEvent={vi.fn()}
+        onEventTimeChange={vi.fn()}
+        onEventContextMenu={onEventContextMenu}
+      />,
+    );
+
+    const withStatus = screen.getByText("Иванов Иван П.").closest(".schedule-event") as HTMLElement;
+    const badge = within(withStatus).getByText("Проведено");
+    expect(badge).toHaveClass("schedule-event__status");
+    expect(badge).toHaveAttribute("title", "Проведено");
+    expect(badge).toHaveStyle({ background: "#FFFFFF", color: "#15803D" });
+    expect(badge.parentElement).toContainElement(within(withStatus).getByText("19:00–20:15"));
+    fireEvent.contextMenu(badge, { clientX: 1, clientY: 2 });
+    expect(onEventContextMenu).toHaveBeenCalledWith({ eventId: "e1", left: 1, top: 2 });
+
+    const withoutStatus = screen.getByText("Петров Пётр").closest(".schedule-event") as HTMLElement;
+    expect(within(withoutStatus).getByText("10:00–10:30")).toBeInTheDocument();
+    expect(withoutStatus.querySelector(".schedule-event__status")).toBeNull();
+    expect(withoutStatus.querySelector("[title]")).toBeNull();
+  });
+
   it("formatDayTitle заменяет подпись дня, «+» передаёт дату колонки", () => {
     const onAddEvent = vi.fn();
     render(

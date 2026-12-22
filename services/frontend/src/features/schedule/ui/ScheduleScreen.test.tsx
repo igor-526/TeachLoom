@@ -1,3 +1,4 @@
+import { settings, status } from "@/test/calendarStatuses";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfigProvider } from "antd";
@@ -42,7 +43,7 @@ vi.mock("./WeekCalendar", async () => {
             </button>
           ))}
           {props.events.map((event) => (
-            <div key={event.id} data-testid={`event-${event.id}`}>
+            <div key={event.id} data-testid={`event-${event.id}`} data-color={event.status?.color}>
               <span>{event.title}</span>
               <button type="button" onClick={() => props.onEventContextMenu({ eventId: event.id, left: 10, top: 20 })}>
                 ПКМ
@@ -104,6 +105,7 @@ function card(id: string, studentId: string | null, start: Date, end: Date) {
   return {
     id,
     workspace_id: MAIN_ID,
+    status_id: null,
     student_id: studentId,
     group_id: studentId ? null : GROUP_ID,
     starts_at: start.toISOString(),
@@ -244,6 +246,7 @@ async function fillTime(dialog: HTMLElement, label: string, value: string) {
 describe("ScheduleScreen", () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
+    server.use(http.get(`${BASE}/user-settings/calendar-statuses`, () => HttpResponse.json(settings)));
     requests = [];
     workspaces = [MAIN, SCHOOL];
     eventsResponse = () => HttpResponse.json(EVENTS);
@@ -673,6 +676,47 @@ describe("ScheduleScreen", () => {
     expect(body.student_id).toBeNull();
   });
 
+  it("меняет цвет занятия и снимает статус одним POST без подтверждения", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${BASE}/user-settings/calendar-statuses`, () => HttpResponse.json({ ...settings, statuses: [status] })),
+      http.post(`${BASE}/calendar-events/:id/status`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json({ ...EVENTS[0], ...(mutations().at(-1)!.body as object) });
+      }),
+    );
+    renderScreen();
+    const event = await screen.findByTestId(`event-${EVENT_ID}`);
+    expect(event).toHaveAttribute("data-color", "#475569");
+    await user.click(within(event).getByText("ПКМ"));
+    await user.click(await screen.findByRole("menuitem", { name: status.name }));
+    await waitFor(() => expect(event).toHaveAttribute("data-color", "#15803D"));
+    await user.click(within(event).getByText("ПКМ"));
+    expect(await screen.findByRole("menuitem", { name: status.name })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("menuitem", { name: "Без статуса" }));
+    await waitFor(() => expect(event).toHaveAttribute("data-color", "#475569"));
+    expect(mutations().map((request) => request.body)).toEqual([{ status_id: status.id }, { status_id: null }]);
+  });
+
+  it("меню ПКМ показывает статусы в порядке справочника", async () => {
+    const user = userEvent.setup();
+    const first = { ...status, id: "00000000-0000-4000-8000-000000000041", name: "Яблоко" };
+    const second = { ...status, id: "00000000-0000-4000-8000-000000000042", name: "Арбуз", color: "red" };
+    server.use(
+      http.get(`${BASE}/user-settings/calendar-statuses`, () => HttpResponse.json({ ...settings, statuses: [first, second] })),
+    );
+    renderScreen();
+    const event = await screen.findByTestId(`event-${EVENT_ID}`);
+    await user.click(within(event).getByText("ПКМ"));
+    await screen.findByRole("menuitem", { name: "Яблоко" });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Без статуса",
+      "Яблоко",
+      "Арбуз",
+      "Удалить занятие",
+    ]);
+  });
+
   it("ПКМ → меню → подтверждение → DELETE; закрытие и отмена — без запроса", async () => {
     const user = userEvent.setup();
     renderScreen();
@@ -680,7 +724,7 @@ describe("ScheduleScreen", () => {
 
     const event = screen.getByTestId(`event-${EVENT_ID}`);
     await user.click(within(screen.getByTestId(`event-${DELETED_EVENT_ID}`)).getByRole("button", { name: "ПКМ" }));
-    expect(await screen.findAllByRole("menuitem")).toHaveLength(1);
+    expect(await screen.findAllByRole("menuitem")).toHaveLength(2);
     expect(document.querySelector(".ant-modal-confirm")).toBeNull();
     await user.click(document.body);
     await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());

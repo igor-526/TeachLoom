@@ -136,6 +136,19 @@ class FakeCalendarEventRepository:
         self.store.check()
         return list(entities)
 
+    async def update_status_active(self, event_id: UUID, status_id: UUID | None) -> CalendarEvent | None:
+        self.store.calls.append("events.update_status_active")
+        event = self.store.events.get(event_id)
+        if event is None or event.is_deleted:
+            return None
+        event.status_id = status_id
+        return event
+
+    async def clear_status(self, status_id: UUID) -> None:
+        for event in self.store.events.values():
+            if event.status_id == status_id:
+                event.status_id = None
+
     async def update_time_active(self, event_id: UUID, starts_at: datetime, ends_at: datetime) -> CalendarEvent | None:
         self.store.calls.append("events.update_time_active")
         event = self.store.events.get(event_id)

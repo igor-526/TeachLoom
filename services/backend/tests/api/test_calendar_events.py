@@ -48,6 +48,7 @@ def test_event_lifecycle(client: TestClient, store: CalendarStore, workspace: Ca
         "workspace_id": str(workspace.id),
         "student_id": student_id,
         "group_id": None,
+        "status_id": None,
         "starts_at": "2026-12-22T07:00:00Z",
         "ends_at": "2026-12-22T08:00:00Z",
     }

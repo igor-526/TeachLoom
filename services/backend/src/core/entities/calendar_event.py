@@ -29,6 +29,7 @@ def _check_interval(starts_at: datetime, ends_at: datetime) -> None:
 class CalendarEvent(Entity, TimeStampMixin, SoftDeleteMixin):
     """Разовое занятие воркспейса ровно с одним учеником или одной группой; время хранится в UTC."""
 
+    status_id: UUID | None = Field(default=None, description="Идентификатор статуса, null для занятия без статуса")
     workspace_id: UUID = Field(default=..., description="Идентификатор воркспейса, которому принадлежит занятие")
     student_id: UUID | None = Field(
         default=None,

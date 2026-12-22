@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarOutlined, ProjectOutlined, TeamOutlined } from "@ant-design/icons";
+import { CalendarOutlined, ProjectOutlined, SettingOutlined, TeamOutlined } from "@ant-design/icons";
 import { Layout, Menu, type MenuProps } from "antd";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,6 +30,11 @@ const NAV_ITEMS: MenuProps["items"] = [
     icon: <TeamOutlined />,
     label: <Link href="/students">Ученики</Link>,
   },
+  {
+    key: "settings",
+    icon: <SettingOutlined />,
+    label: <Link href="/settings">Настройки</Link>,
+  },
 ];
 
 function isSection(pathname: string | null, section: string): boolean {
@@ -37,6 +42,9 @@ function isSection(pathname: string | null, section: string): boolean {
 }
 
 function resolveSelectedKeys(pathname: string | null): string[] {
+  if (isSection(pathname, "/settings")) {
+    return ["settings"];
+  }
   if (isSection(pathname, "/students")) {
     return ["students"];
   }

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { apiFetch } from "@/api";
+import { statusSwatch } from "@/features/settings/services/calendarStatuses";
+import type { CalendarStatusSettingsDto } from "@/types/api/calendarStatuses";
 import { formatStudentName } from "@/lib/studentName";
 import type { CalendarEventCardDto } from "@/types/api/calendarEvents";
 import type { StudentGroupCardDto } from "@/types/api/studentGroups";
@@ -67,11 +69,23 @@ export function formatEventParticipant(
 export function buildWeekCalendarEvents(
   events: CalendarEventCardDto[],
   participants: ScheduleParticipants,
+  settings: CalendarStatusSettingsDto | null,
 ): WeekCalendarEvent[] {
-  return events.map((event) => ({
-    id: event.id,
-    title: formatEventParticipant(event, participants),
-    start: new Date(event.starts_at),
-    end: new Date(event.ends_at),
-  }));
+  if (!settings) return [];
+  const statuses = new Map(settings.statuses.map((item) => [item.id, item]));
+  return events.map((event) => {
+    const status = event.status_id && statuses.get(event.status_id);
+    const swatch = status ? statusSwatch(settings, status) : settings.no_status_color;
+    return {
+      id: event.id,
+      title: formatEventParticipant(event, participants),
+      start: new Date(event.starts_at),
+      end: new Date(event.ends_at),
+      status: {
+        name: status ? status.name : null,
+        color: swatch.color,
+        contrastColor: swatch.contrast_color,
+      },
+    };
+  });
 }

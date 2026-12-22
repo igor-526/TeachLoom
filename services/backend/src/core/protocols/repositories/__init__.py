@@ -12,8 +12,10 @@ from .student_group_member_repository_protocol import StudentGroupMemberReposito
 from .student_group_repository_protocol import StudentGroupRepositoryProtocol
 from .student_repository_protocol import StudentRepositoryProtocol
 from .teacher_entry_ticket_repository_protocol import TeacherEntryTicketRepositoryProtocol
+from .user_setting_repository_protocol import UserSettingRepositoryProtocol
 
 __all__ = [
+    "UserSettingRepositoryProtocol",
     "AccessSessionRepositoryProtocol",
     "BaseRepositoryProtocol",
     "CalendarEventRepositoryProtocol",

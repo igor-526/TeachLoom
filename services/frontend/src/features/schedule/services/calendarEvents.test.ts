@@ -22,6 +22,7 @@ const GROUP_ID = "33333333-3333-4333-8333-333333333333";
 const EVENT = {
   id: EVENT_ID,
   workspace_id: WORKSPACE_ID,
+  status_id: null,
   student_id: STUDENT_ID,
   group_id: null,
   starts_at: "2026-12-22T07:00:00Z",

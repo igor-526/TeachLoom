@@ -67,3 +67,21 @@ class CalendarEventRepository(AbstractRepository[CalendarEvent]):
             .values(is_deleted=True, deleted_at=datetime.now(UTC))
         )
         await self.session.execute(stmt)
+
+    async def update_status_active(self, event_id: UUID, status_id: UUID | None) -> CalendarEvent | None:
+        columns = self.table.c
+        stmt = (
+            update(self.table)
+            .where(columns.id == event_id, columns.is_deleted == false())
+            .values(status_id=status_id, updated_at=datetime.now(UTC))
+            .returning(*columns)
+        )
+        mapping = (await self.session.execute(stmt)).mappings().first()
+        return None if mapping is None else self.entity.model_validate(dict(mapping))
+
+    async def clear_status(self, status_id: UUID) -> None:
+        await self.session.execute(
+            update(self.table)
+            .where(self.table.c.status_id == status_id)
+            .values(status_id=None, updated_at=datetime.now(UTC))
+        )

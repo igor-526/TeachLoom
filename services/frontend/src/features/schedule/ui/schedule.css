@@ -152,3 +152,33 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.schedule-event {
+  height: 100%;
+}
+
+.schedule-event__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.schedule-event__head .schedule-event__time {
+  flex: none;
+}
+
+/* Фон и цвет текста задаются инлайново (contrast_color и цвет статуса), чтобы контраст совпадал с рассчитанным для палитры. Плашка сжимается первой, чтобы время оставалось видимым. */
+.schedule-event__status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

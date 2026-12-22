@@ -4,6 +4,7 @@ from .calendar_events import (
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
+    CalendarEventStatusRequest,
     CalendarEventTimeRequest,
 )
 from .calendar_template_events import (
@@ -62,8 +63,23 @@ from .students import (
     StudentWriteRequest,
 )
 from .teacher_entry import TeacherEntryResponse
+from .user_settings import (
+    CalendarStatus,
+    CalendarStatusColor,
+    CalendarStatusOrderRequest,
+    CalendarStatusRemoveRequest,
+    CalendarStatusSettings,
+    CalendarStatusWriteRequest,
+)
 
 __all__ = [
+    "CalendarStatus",
+    "CalendarStatusColor",
+    "CalendarStatusSettings",
+    "CalendarStatusWriteRequest",
+    "CalendarStatusOrderRequest",
+    "CalendarStatusRemoveRequest",
+    "CalendarEventStatusRequest",
     "AccessSessionPingResponse",
     "AccessSessionResponse",
     "AuthActionResponse",

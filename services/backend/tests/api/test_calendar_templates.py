@@ -173,6 +173,7 @@ def test_template_lifecycle(client: TestClient, store: TemplatesStore, workspace
     # Цикл: пустая, группа в среду, пустая — за 5 недель неделя с занятием попадает дважды.
     assert applied == {"created_events": 2, "skipped_weeks": 0}
     created = list(store.calendar.events.values())
+    assert all(event.status_id is None for event in created)
 
     assert _ok(client.delete(f"/calendar-templates/{card['id']}")) == ok
     assert [item["id"] for item in _ok(client.get("/calendar-templates"))] == [default["id"]]
@@ -300,7 +301,7 @@ def test_template_routes_require_auth(monkeypatch: pytest.MonkeyPatch, store: Te
     monkeypatch.setattr(auth_settings, "teacher_password_hash", SecretStr(hash_password(TEST_PASSWORD, rounds=1_000)))
     monkeypatch.setattr(auth_settings, "secret_key", SecretStr(TEST_SECRET))
     for factory in REPOSITORY_FACTORIES:
-        app.dependency_overrides.pop(factory)
+        app.dependency_overrides.pop(factory, None)
     app.dependency_overrides[get_session] = _failing_session_override()
     client = TestClient(app, raise_server_exceptions=False)
     template_id, week_id, event_id = uuid4(), uuid4(), uuid4()

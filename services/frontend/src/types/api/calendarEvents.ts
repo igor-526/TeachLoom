@@ -2,6 +2,7 @@
 export type CalendarEventCardDto = {
   id: string;
   workspace_id: string;
+  status_id: string | null;
   student_id: string | null;
   group_id: string | null;
   starts_at: string;
