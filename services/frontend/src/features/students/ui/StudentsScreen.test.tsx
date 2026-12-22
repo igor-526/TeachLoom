@@ -85,8 +85,13 @@ async function findConfirm(title: string): Promise<HTMLElement> {
   });
 }
 
+/**
+ * `Spin` таблицы antd снимает `spinning` в эффекте уже после коммита строк: до этого
+ * контейнер строк имеет `pointer-events: none`, и клик `user-event` по строке падает.
+ */
 async function waitTreeLoaded() {
   await screen.findByText("Без группы");
+  await waitFor(() => expect(document.querySelector(".ant-spin-spinning")).toBeNull());
 }
 
 describe("StudentsScreen", () => {

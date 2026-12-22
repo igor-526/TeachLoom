@@ -1,8 +1,11 @@
 from .abstract_repository import AbstractRepository
 from .access_session_repository import AccessSessionRepository
+from .calendar_event_repository import CalendarEventRepository
+from .calendar_workspace_repository import CalendarWorkspaceRepository
 from .folder_repository import FolderRepository
 from .project_access_repository import ProjectAccessRepository
 from .project_placement_repository import ProjectPlacementRepository
+from .seeding_lock_repository import acquire_seeding_lock
 from .student_group_member_repository import StudentGroupMemberRepository
 from .student_group_repository import StudentGroupRepository
 from .student_repository import StudentRepository
@@ -11,6 +14,8 @@ from .teacher_entry_ticket_repository import TeacherEntryTicketRepository
 __all__ = [
     "AbstractRepository",
     "AccessSessionRepository",
+    "CalendarEventRepository",
+    "CalendarWorkspaceRepository",
     "FolderRepository",
     "ProjectAccessRepository",
     "ProjectPlacementRepository",
@@ -18,4 +23,5 @@ __all__ = [
     "StudentGroupRepository",
     "StudentRepository",
     "TeacherEntryTicketRepository",
+    "acquire_seeding_lock",
 ]

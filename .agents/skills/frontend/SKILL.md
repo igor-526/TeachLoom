@@ -12,7 +12,8 @@ description: Правила каркаса TeachLoom frontend (слои, сте�
 
 Next.js App Router (`output: "standalone"`), React 19, TypeScript, ESLint, npm
 (Node 26). UI kit — Ant Design (`@ant-design/nextjs-registry` + `antd`).
-Валидация DTO — Zod. Tailwind не используется.
+Валидация DTO — Zod. Календарь — FullCalendar 7 (`@fullcalendar/react@7.2.0`, только
+подпути `@fullcalendar/react/*`; пакеты v6 не ставить). Tailwind не используется.
 Порты: dev `3401`, container publish `3400`, backend API `8400`.
 
 Примечание по версиям: `typescript` должен соответствовать `peerOptional`

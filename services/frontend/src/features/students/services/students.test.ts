@@ -12,7 +12,6 @@ import {
   fetchStudent,
   fetchStudents,
   fetchStudentsTree,
-  formatStudentName,
   isNotFoundError,
   matchesStudentSearch,
   resolveStudentsErrorMessage,
@@ -72,17 +71,6 @@ describe("students service", () => {
   afterEach(() => {
     setApiNotifier(null);
     delete process.env.NEXT_PUBLIC_API_BASE_URL;
-  });
-
-  it("formatStudentName сокращает отчество до инициала", () => {
-    expect(formatStudentName(IVANOV)).toBe("Иванов Иван П.");
-    expect(formatStudentName(PETROV)).toBe("Петров Пётр");
-    expect(formatStudentName(person("Сидоров", "Сидор", "  "))).toBe("Сидоров Сидор");
-  });
-
-  it("formatStudentName без фамилии начинается с имени", () => {
-    expect(formatStudentName(person("", "Мария", "Ивановна"))).toBe("Мария И.");
-    expect(formatStudentName(person("", "Мария"))).toBe("Мария");
   });
 
   it("matchesStudentSearch совпадает с примерами backend", () => {

@@ -145,7 +145,7 @@ def test_single_alembic_head() -> None:
 
     config = Config()
     config.set_main_option("script_location", str(SOURCE / "migration"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["20261221_0005"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["20261222_0006"]
 
 
 def test_student_entity_validation() -> None:

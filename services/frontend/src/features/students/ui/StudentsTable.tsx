@@ -3,8 +3,8 @@
 import { Table, Typography, theme, type TableColumnsType } from "antd";
 import type { CSSProperties, HTMLAttributes, KeyboardEvent } from "react";
 import type { StudentCardDto } from "@/types/api/students";
+import { formatStudentName } from "@/lib/studentName";
 import type { StudentsTableRow } from "@/types/ui/studentsTable";
-import { formatStudentName } from "../services/students";
 import "./students.css";
 
 export const STUDENTS_NOT_FOUND_TEXT = "Ученики не найдены";

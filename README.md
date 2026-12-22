@@ -17,7 +17,7 @@
   - `src/depends` — фабрики DI (единая `AsyncSession` на HTTP-запрос);
   - `src/migration` — миграции Alembic (PostgreSQL 17).
 - `services/frontend` — Next.js App Router (CSR-only, Node 26), React 19,
-  TypeScript, Ant Design, Zod, Vitest, Playwright.
+  TypeScript, Ant Design, Zod, FullCalendar 7 (расписание), Vitest, Playwright.
 - `openspec` — спецификации и changes (все артефакты на русском языке).
 
 Обработанные HTTP-ошибки `400`/`404`/`500` содержат только строковый `detail`
@@ -67,6 +67,7 @@ make fe
 - [Makefile](docs/instructions/makefile.md)
 - [GET /health](docs/instructions/api-health.md)
 - Чтение проектов (`/projects`, `PROJECTS_PATH`) — см. [инструкцию backend](docs/instructions/backend.md#чтение-проектов-projects_path)
+- Расписание (`013_calendar`): воркспейсы, занятия недели и штатное сидирование — [backend](docs/instructions/backend.md#расписание-013_calendar). На [экране `/schedule`](docs/instructions/frontend.md#расписание-013_calendar) воркспейс создаётся из списка, занятие — через «+» справа от даты. Поиск общий для учеников и групп, окончание через час можно изменить. Удаление — через меню ПКМ с подтверждением.
 - [Smoke-проверка](docs/instructions/smoke.md)
 - [Деплой и CI/CD](docs/instructions/deploy.md)
 - Инфраструктура сервера и CI/CD проектов — локально в `.infra/docs/` (каталог исключён из git через `.gitignore`; без приватных ключей, токенов и паролей)

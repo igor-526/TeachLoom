@@ -45,6 +45,14 @@ OPERATIONS_WITH_401 = {
     ("get", "/student-groups/{group_id}"),
     ("post", "/student-groups/{group_id}"),
     ("delete", "/student-groups/{group_id}"),
+    ("get", "/calendar-workspaces"),
+    ("post", "/calendar-workspaces"),
+    ("post", "/calendar-workspaces/{workspace_id}"),
+    ("delete", "/calendar-workspaces/{workspace_id}"),
+    ("get", "/calendar-workspaces/{workspace_id}/events"),
+    ("post", "/calendar-workspaces/{workspace_id}/events"),
+    ("post", "/calendar-events/{event_id}/time"),
+    ("delete", "/calendar-events/{event_id}"),
 }
 
 

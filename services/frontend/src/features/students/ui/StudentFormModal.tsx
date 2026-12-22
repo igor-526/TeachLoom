@@ -5,11 +5,11 @@ import { useState, type ReactNode } from "react";
 import type { StudentGroupCardDto } from "@/types/api/studentGroups";
 import type { StudentDetailDto } from "@/types/api/students";
 import type { StudentFormErrors, StudentFormValues } from "@/types/ui/studentsTable";
+import { formatStudentName } from "@/lib/studentName";
 import { useStudentEditor } from "../hooks/useStudentEditor";
 import {
   STUDENT_COMMENT_MAX_LENGTH,
   STUDENT_NAME_MAX_LENGTH,
-  formatStudentName,
   resolveStudentsErrorMessage,
   validateStudentForm,
 } from "../services/students";

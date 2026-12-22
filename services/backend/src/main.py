@@ -10,6 +10,8 @@ from starlette.exceptions import HTTPException
 
 from api.access_sessions import router as access_sessions_router
 from api.auth import router as auth_router
+from api.calendar_events import router as calendar_events_router
+from api.calendar_workspaces import router as calendar_workspaces_router
 from api.folders import router as folders_router
 from api.project_accesses import router as project_accesses_router
 from api.projects import router as projects_router
@@ -21,12 +23,16 @@ from core.exceptions import ClientError, NotFoundError, UnauthorizedError
 from settings import settings
 from utils.configure_sentry import configure_sentry
 from utils.database import close_database
+from utils.seeding import run_seeding
 
 configure_sentry()
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
+    # Миграции выполняются раньше старта (make be-migrate, deploy.sh): без таблиц старт падает до приёма запросов.
+    if settings.seeding_enabled:
+        await run_seeding()
     yield
     await close_database()
 
@@ -61,6 +67,8 @@ app.include_router(access_sessions_router)
 app.include_router(folders_router)
 app.include_router(students_router)
 app.include_router(student_groups_router)
+app.include_router(calendar_workspaces_router)
+app.include_router(calendar_events_router)
 
 app.add_middleware(
     CORSMiddleware,

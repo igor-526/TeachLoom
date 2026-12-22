@@ -207,7 +207,7 @@ Playwright при падении выводит call log запросов (за�
   Порядок в шапке слева направо: заголовок `<h1>` с полным логотипом (`next/image`
   `/brand/logo_full.svg`, `alt="TeachLoom"`, высота 32 px, ссылка на `/`), сразу
   за ним `nav` «Главное меню» с `Menu mode="horizontal"` (`disabledOverflow`) и
-  пунктами «Проекты» и «Ученики», затем слот действий `main-screen-actions-slot`, прижатый к
+  пунктами «Проекты», «Расписание» и «Ученики», затем слот действий `main-screen-actions-slot`, прижатый к
   правому краю (`margin-left: auto`). Бокового меню и режима сворачивания нет;
   новые разделы добавляются пунктами `NAV_ITEMS` верхнего меню.
 - **Ассеты:** эталоны лежат в `docs/branding/` — `logo_full.svg` (полный логотип,
@@ -230,9 +230,9 @@ Playwright при падении выводит call log запросов (за�
 
 - **Маршрут и меню:** `src/app/students/page.tsx` монтирует
   `@/features/students/app/page` (`StudentsScreen`). В `NAV_ITEMS` верхнего меню
-  второй пункт — «Ученики» (`TeamOutlined`, `/students`). Активный пункт
-  выбирается по маршруту: `/students` и вложенные пути — «Ученики», остальные —
-  «Проекты».
+  третий пункт — «Ученики» (`TeamOutlined`, `/students`). Активный пункт
+  выбирается по маршруту: `/students` и вложенные пути — «Ученики», `/schedule` и
+  вложенные пути — «Расписание», остальные — «Проекты».
 - **Экран:** `TableViewLayout`; слева поиск «Поиск по ФИО» (`allowClear`, до 200
   символов, локальное состояние, в URL не попадает), справа «Сбросить» (как у
   проектов, неактивна при пустом поиске) и «Добавить» (`PlusOutlined`,
@@ -271,10 +271,90 @@ Playwright при падении выводит call log запросов (за�
   в `services/students.test.ts` совпадают с backend-тестами.
 - **Данные:** типы `src/types/api/students.ts`, `src/types/api/studentGroups.ts`,
   `src/types/ui/studentsTable.ts`; сервисы `features/students/services/students.ts`
-  и `studentGroups.ts` (Zod-схемы с `satisfies z.ZodType<Dto>`, `formatStudentName`,
-  `buildStudentsTreeRows`, `splitGroupMembers`); хуки `useStudentsTree`,
+  и `studentGroups.ts` (Zod-схемы с `satisfies z.ZodType<Dto>`,
+  `buildStudentsTreeRows`, `splitGroupMembers`); формат ФИО `formatStudentName` —
+  общая функция `src/lib/studentName.ts` (её использует и «Расписание»); хуки `useStudentsTree`,
   `useStudentEditor`, `useStudentGroupEditor`, `useGroupMembers`.
 - **Тесты:** `services/*.test.ts`, `hooks/studentsHooks.test.ts`,
   `ui/StudentsScreen.test.tsx` (рендер с `ConfigProvider theme={{ token: { motion:
   false } }}`, перетаскивание — `fireEvent.dragStart/dragOver/drop`),
   `src/app/MainScreenLayout.test.tsx` (порядок пунктов и выделение по маршруту).
+
+## Расписание (`013_calendar`)
+
+- **Маршрут и меню:** `src/app/schedule/page.tsx` монтирует
+  `@/features/schedule/app/page` (`ScheduleScreen`). Пункт «Расписание»
+  (`CalendarOutlined`, `/schedule`) стоит в `NAV_ITEMS` между «Проекты» и
+  «Ученики»; на `/schedule` и вложенных путях выделен только он.
+- **Адрес:** `?workspace=<uuid>&week=YYYY-MM-DD` (`useScheduleUrlState`). Без
+  `workspace` (и при неизвестном или удалённом UUID) выбран основной воркспейс
+  (`is_main` из ответа backend); при выборе основного параметр убирается из
+  адреса. `week` — понедельник недели: другой день приводится к понедельнику,
+  некорректное значение — текущая неделя.
+- **Экран:** `TableViewLayout`; слева `WorkspaceSelect` (порядок ответа backend,
+  `optionRender` с кнопками «Изменить»/«Удалить» только у неосновных воркспейсов;
+  кнопки гасят `mousedown`/`click` и не выбирают пункт). Последний вариант
+  «Добавить воркспейс» открывает форму без изменения выбора и URL. Справа
+  `WeekSwitcher` («Предыдущая неделя», `DatePicker
+  picker="week"` с форматом «21.12–27.12.2026», «Следующая неделя»).
+  `WorkspaceFormModal` — одно окно создания и переименования (поле
+  «Наименование», до 100 символов, `400` — текст `detail` в окне); после создания
+  выбирается новый воркспейс. Удаление — `modal.confirm`; удалённый выбранный
+  заменяется основным. Если не загрузились воркспейсы, занятия недели или списки
+  учеников и групп (без них подписи занятий были бы неверны), вместо календаря
+  показывается `Alert` с «Повторить».
+- **Календарь:** `WeekCalendar` — единственный модуль, импортирующий FullCalendar.
+  Библиотека — `@fullcalendar/react@7.2.0` (точная версия) с peer
+  `temporal-polyfill@^1.0.9`; плагины и стили только из подпутей
+  `@fullcalendar/react/*` (`timegrid`, `interaction`, `locales/ru`,
+  `themes/classic` + `skeleton.css`, `theme.css`, `palette.css`). Пакеты v6
+  (`@fullcalendar/core`, `@fullcalendar/timegrid`, `@fullcalendar/interaction`,
+  `@fullcalendar/daygrid`) **не ставить**: v7 запрещает смешивание. `dayjs` —
+  явная зависимость (`DatePicker`/`TimePicker`). Опции — `buildWeekCalendarOptions`:
+  `timeGridWeek`, `firstDay=1`, все 7 дней (скрытия дней нет), `allDaySlot=false`,
+  `slotDuration` 30 мин, `snapDuration` 5 мин, `height="100%"`, `expandRows`,
+  `editable`, `eventResizableFromStart`, `eventAllow` — в пределах одного
+  локального дня; смена недели — `getApi().gotoDate(monday)`. Цвета темы classic
+  подогнаны под antd CSS-переменными на `.schedule-calendar`.
+- **Ось времени:** `computeTimeAxisBounds` (`services/scheduleWeek.ts`) — всегда
+  включает 09:00–18:00 и расширяется по занятиям показанной недели: начало
+  округляется вниз до часа, окончание — вверх; время суток — в поясе браузера,
+  занятие через полночь учитывается частями по дням и только внутри недели;
+  окончание в полночь — `slotMaxTime = "24:00:00"`.
+- **Заголовок дня:** «Пн 21.12» и в той же строке справа `IconButton` «+» («Добавить занятие»)
+  → `CalendarEventFormModal` с датой колонки. Без `navLinks` FullCalendar 7 ставит
+  `aria-hidden` на содержимое заголовка; `dayHeaderDidMount` снимает его, чтобы
+  кнопка была доступна.
+- **Занятия:** подпись «10:00–11:00» и «Фамилия Имя О.» / наименование группы;
+  ученик или группа вне активных списков — «Ученик удалён» / «Группа удалена».
+  В форме один обязательный `Select` с поиском по активным группам («Г: Наименование
+  группы») и ученикам («У: Фамилия Имя О»). Ключ включает тип и UUID. Поля времени —
+  `TimePicker` (`HH:mm`, шаг 5 мин), дата только для чтения. Каждый выбор начала
+  подставляет окончание через час. При сохранении используется значение поля,
+  включая ручную правку. Окончание должно быть позже начала в тот же день:
+  для 23:30 замените 00:30, например, на 23:55. Время уходит в ISO со смещением
+  пояса браузера. Перенос и изменение границ — `POST /calendar-events/{id}/time`,
+  при ошибке `revert()`, уведомление с `detail` и перезапрос недели. ПКМ
+  (`eventDidMount` → `contextmenu`) → пункт «Удалить занятие» → подтверждение
+  «Удалить занятие?» → `DELETE`. Закрытие меню и отмена не отправляют запрос.
+- **Высота:** документ не прокручивается; тело `TableViewLayout` и `.schedule-calendar`
+  — `flex: 1; min-height: 0`, сетку времени FullCalendar прокручивает внутри себя,
+  минимальная ширина колонки дня 112 px — при нехватке ширины горизонтально
+  прокручивается только `.schedule-calendar`.
+- **Данные:** типы `src/types/api/calendarWorkspaces.ts`,
+  `src/types/api/calendarEvents.ts`, `src/types/ui/schedule.ts`; сервисы
+  `features/schedule/services/calendarWorkspaces.ts`, `calendarEvents.ts`,
+  `scheduleWeek.ts`, `participants.ts` (Zod `satisfies z.ZodType<Dto>`, вызовы через
+  `apiFetch`); хуки `useScheduleUrlState`, `useCalendarWorkspaces`,
+  `useWorkspaceEditor`, `useWeekEvents`, `useScheduleParticipants`,
+  `useEventEditor`, `useEventInteractions`.
+- **Тесты:** `services/*.test.ts` (Zod-отказы, пути и тела запросов через MSW,
+  неделя и `?week=`, интервал недели при переходе на летнее время, все примеры
+  оси из design D10), `hooks/scheduleHooks.test.tsx`, `ui/WeekCalendar.test.tsx`
+  (сборка опций и рендер заголовков настоящим FullCalendar в jsdom),
+  `ui/ScheduleScreen.test.tsx` (с заглушкой `WeekCalendar`: jsdom не даёт раскладки
+  для DnD). В тестовой среде `@rc-component/util` выдаёт всем элементам
+  `id="test-id"`, поэтому имя окна по `aria-labelledby` ненадёжно — окна ищутся по
+  заголовку `.ant-modal-title`. Настоящие перетаскивание, resize, ПКМ, ось и
+  отсутствие прокрутки документа — `e2e/schedule.spec.ts` против живых
+  контейнеров (тестовые ученик и воркспейс создаются через API и удаляются).

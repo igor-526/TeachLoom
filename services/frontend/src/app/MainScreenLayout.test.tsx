@@ -55,13 +55,19 @@ describe("MainScreenLayout", () => {
     );
   });
 
-  it("показывает пункты «Проекты» и «Ученики» в этом порядке", () => {
+  it("показывает пункты «Проекты», «Расписание» и «Ученики» в этом порядке", () => {
     render(<MainScreenLayout>Контент</MainScreenLayout>);
 
     const nav = screen.getByRole("navigation", { name: "Главное меню" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Проекты", "Ученики"]);
-    expect(links[1]).toHaveAttribute("href", "/students");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Проекты",
+      "Расписание",
+      "Ученики",
+    ]);
+    expect(links[1]).toHaveAttribute("href", "/schedule");
+    expect(links[2]).toHaveAttribute("href", "/students");
+    expect(links[1].closest(".ant-menu-item")?.querySelector(".anticon-calendar")).not.toBeNull();
   });
 
   it.each([
@@ -69,11 +75,25 @@ describe("MainScreenLayout", () => {
     ["/students", "Ученики"],
     ["/students/x", "Ученики"],
     ["/studentsx", "Проекты"],
+    ["/schedule", "Расписание"],
+    ["/schedule/x", "Расписание"],
+    ["/schedulex", "Проекты"],
   ])("выделяет пункт меню по маршруту %s", (pathname, expected) => {
     navigation.pathname = pathname;
     render(<MainScreenLayout>Контент</MainScreenLayout>);
 
     expect(selectedMenuItems()).toEqual([expected]);
+  });
+
+  it("выделяет только «Расписание» на /schedule с параметрами адреса", () => {
+    // usePathname в Next.js возвращает путь без query, как URL.pathname.
+    navigation.pathname = new URL(
+      "/schedule?week=2026-12-21&workspace=x",
+      "http://localhost",
+    ).pathname;
+    render(<MainScreenLayout>Контент</MainScreenLayout>);
+
+    expect(selectedMenuItems()).toEqual(["Расписание"]);
   });
 
   it("располагает в шапке логотип, затем меню, затем слот действий последним", () => {

@@ -1,0 +1,69 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import false, select, update
+
+from core.entities import CalendarEvent
+from models import calendar_events_table
+
+from .abstract_repository import AbstractRepository
+
+
+class CalendarEventRepository(AbstractRepository[CalendarEvent]):
+    """Репозиторий занятий расписания в PostgreSQL; строки только мягко удаляются.
+
+    Изменения по занятию — условный UPDATE по не удалённой строке: базовый update() перезаписал бы
+    is_deleted и «воскресил» занятие, удалённое параллельно вместе с воркспейсом.
+    """
+
+    table = calendar_events_table
+    entity = CalendarEvent
+
+    async def list_active_in_range(
+        self, workspace_id: UUID, range_start: datetime, range_end: datetime
+    ) -> list[CalendarEvent]:
+        columns = self.table.c
+        stmt = (
+            select(self.table)
+            .where(
+                columns.workspace_id == workspace_id,
+                columns.is_deleted == false(),
+                columns.starts_at < range_end,
+                columns.ends_at > range_start,
+            )
+            .order_by(columns.starts_at, columns.id)
+        )
+        rows = await self.session.execute(stmt)
+        return [self.entity.model_validate(dict(row)) for row in rows.mappings().all()]
+
+    async def update_time_active(self, event_id: UUID, starts_at: datetime, ends_at: datetime) -> CalendarEvent | None:
+        columns = self.table.c
+        stmt = (
+            update(self.table)
+            .where(columns.id == event_id, columns.is_deleted == false())
+            .values(starts_at=starts_at, ends_at=ends_at, updated_at=datetime.now(UTC))
+            .returning(*columns)
+        )
+        rows = await self.session.execute(stmt)
+        mapping = rows.mappings().first()
+        return None if mapping is None else self.entity.model_validate(dict(mapping))
+
+    async def soft_delete_active(self, event_id: UUID) -> bool:
+        columns = self.table.c
+        stmt = (
+            update(self.table)
+            .where(columns.id == event_id, columns.is_deleted == false())
+            .values(is_deleted=True, deleted_at=datetime.now(UTC))
+            .returning(columns.id)
+        )
+        rows = await self.session.execute(stmt)
+        return rows.scalars().first() is not None
+
+    async def soft_delete_for_workspace(self, workspace_id: UUID) -> None:
+        columns = self.table.c
+        stmt = (
+            update(self.table)
+            .where(columns.workspace_id == workspace_id, columns.is_deleted == false())
+            .values(is_deleted=True, deleted_at=datetime.now(UTC))
+        )
+        await self.session.execute(stmt)

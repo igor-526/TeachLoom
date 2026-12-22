@@ -3,10 +3,11 @@
 import { ArrowLeftOutlined, ArrowRightOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Input, Tooltip, Typography, theme } from "antd";
 import type { CSSProperties, DragEvent } from "react";
+import { formatStudentName } from "@/lib/studentName";
 import type { StudentCardDto } from "@/types/api/students";
 import type { GroupMembersPanel } from "@/types/ui/studentsTable";
 import type { UseGroupMembersResult } from "../hooks/useGroupMembers";
-import { STUDENTS_SEARCH_MAX_LENGTH, formatStudentName } from "../services/students";
+import { STUDENTS_SEARCH_MAX_LENGTH } from "../services/students";
 import "./students.css";
 
 type PanelConfig = {

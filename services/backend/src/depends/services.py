@@ -6,6 +6,8 @@ from fastapi import Depends
 
 from core.protocols.repositories import (
     AccessSessionRepositoryProtocol,
+    CalendarEventRepositoryProtocol,
+    CalendarWorkspaceRepositoryProtocol,
     FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     ProjectPlacementRepositoryProtocol,
@@ -18,6 +20,8 @@ from core.protocols.utils import ProjectsReaderProtocol, SecurityProtocol
 from core.services import (
     AccessSessionService,
     AuthService,
+    CalendarEventService,
+    CalendarWorkspaceService,
     FolderService,
     ProjectAccessService,
     ProjectsService,
@@ -27,6 +31,8 @@ from core.services import (
 )
 from depends.repositories import (
     get_access_session_repository,
+    get_calendar_event_repository,
+    get_calendar_workspace_repository,
     get_folder_repository,
     get_project_access_repository,
     get_project_placement_repository,
@@ -132,3 +138,43 @@ def get_student_group_service(
     member_repository: Annotated[StudentGroupMemberRepositoryProtocol, Depends(get_student_group_member_repository)],
 ) -> StudentGroupService:
     return StudentGroupService(group_repository, student_repository, member_repository)
+
+
+def get_calendar_workspace_service(
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+) -> CalendarWorkspaceService:
+    return CalendarWorkspaceService(workspace_repository)
+
+
+def get_calendar_workspace_delete_service(
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+) -> CalendarWorkspaceService:
+    return CalendarWorkspaceService(workspace_repository, event_repository=event_repository)
+
+
+def get_calendar_event_service(
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+) -> CalendarEventService:
+    return CalendarEventService(event_repository)
+
+
+def get_calendar_event_list_service(
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+) -> CalendarEventService:
+    return CalendarEventService(event_repository, workspace_repository=workspace_repository)
+
+
+def get_calendar_event_create_service(
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+    student_repository: Annotated[StudentRepositoryProtocol, Depends(get_student_repository)],
+    group_repository: Annotated[StudentGroupRepositoryProtocol, Depends(get_student_group_repository)],
+) -> CalendarEventService:
+    return CalendarEventService(
+        event_repository,
+        workspace_repository=workspace_repository,
+        student_repository=student_repository,
+        group_repository=group_repository,
+    )

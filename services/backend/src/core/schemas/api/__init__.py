@@ -1,5 +1,16 @@
 from .access_sessions import AccessSessionPingResponse, AccessSessionResponse, ProjectAccessSessionsResponse
 from .auth import AuthActionResponse, AuthStatusResponse, TeacherLoginRequest
+from .calendar_events import (
+    CalendarEventCard,
+    CalendarEventCreateRequest,
+    CalendarEventDeleteResponse,
+    CalendarEventTimeRequest,
+)
+from .calendar_workspaces import (
+    CalendarWorkspaceCard,
+    CalendarWorkspaceDeleteResponse,
+    CalendarWorkspaceWriteRequest,
+)
 from .folders import (
     FolderAction,
     FolderActionsFoldersBlock,
@@ -38,6 +49,13 @@ __all__ = [
     "AccessSessionResponse",
     "AuthActionResponse",
     "AuthStatusResponse",
+    "CalendarEventCard",
+    "CalendarEventCreateRequest",
+    "CalendarEventDeleteResponse",
+    "CalendarEventTimeRequest",
+    "CalendarWorkspaceCard",
+    "CalendarWorkspaceDeleteResponse",
+    "CalendarWorkspaceWriteRequest",
     "CreateProjectAccessRequest",
     "FolderAction",
     "FolderActionsFoldersBlock",

@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.protocols.repositories import (
     AccessSessionRepositoryProtocol,
+    CalendarEventRepositoryProtocol,
+    CalendarWorkspaceRepositoryProtocol,
     FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     ProjectPlacementRepositoryProtocol,
@@ -23,6 +25,8 @@ from core.protocols.repositories import (
 )
 from repositories import (
     AccessSessionRepository,
+    CalendarEventRepository,
+    CalendarWorkspaceRepository,
     FolderRepository,
     ProjectAccessRepository,
     ProjectPlacementRepository,
@@ -80,3 +84,15 @@ def get_student_group_member_repository(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> StudentGroupMemberRepositoryProtocol:
     return StudentGroupMemberRepository(session)
+
+
+def get_calendar_workspace_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CalendarWorkspaceRepositoryProtocol:
+    return CalendarWorkspaceRepository(session)
+
+
+def get_calendar_event_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CalendarEventRepositoryProtocol:
+    return CalendarEventRepository(session)

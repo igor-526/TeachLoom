@@ -142,6 +142,11 @@ class Settings(BaseSettings):
     environment: str = Field(default="development", alias="ENVIRONMENT")
     debug: bool = Field(default=True, alias="DEBUG")
     app_title: str = Field(default="TeachLoom", alias="APP_TITLE")
+    seeding_enabled: bool = Field(
+        default=True,
+        alias="SEEDING_ENABLED",
+        description="Применять справочные данные при старте",
+    )
 
     sentry_enabled: bool = Field(default=False, alias="SENTRY_ENABLED")
     sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
