@@ -183,6 +183,7 @@
 - В коммит не включены исходная чужая правка ` M .gitignore` (`temp/`) и файлы
   параллельной задачи `014` (`docs/tasks/014_calendar_templates.md`,
   `docs/briefs/014_calendar_templates.md`, `openspec/changes/014-calendar-templates/`).
+- `git diff --cached --check` → exit 0. Коммит задачи `41ee45b` в `main`; тег и `git push` не выполнялись по условию команды.
 
 ## Planner
 ### Проход 1 — 2026-12-22
