@@ -182,6 +182,7 @@ ef7736c0449a3ec599f0a268578d48917349816f484d96fec8ef7d8e7bd72519  services/backe
 - Архив по `openspec-archive-change`: задачи 13/13, артефакты 4/4; change перенесён в `openspec/changes/archive/2026-12-22-014-calendar-templates/`, активных change нет, `openspec validate --all --strict` — exit 0.
 - Версионирование: запись 014 остаётся в «Не выпущено» `docs/CHANGELOG.md`; bump версии, release commit и tag не выполнялись.
 - В коммит не включена исходная пользовательская правка ` M .gitignore` (`temp/`). Push в `origin/main` включает и ранее неотправленные коммиты 013 (`41ee45b`, `0c50518`).
+- `git diff --cached --check` → exit 0. Коммит задачи `8f20023` в `main` (106 файлов); тег не создавался, `git push origin main` — по команде пользователя.
 
 ## Planner
 
