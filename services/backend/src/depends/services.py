@@ -7,6 +7,9 @@ from fastapi import Depends
 from core.protocols.repositories import (
     AccessSessionRepositoryProtocol,
     CalendarEventRepositoryProtocol,
+    CalendarTemplateEventRepositoryProtocol,
+    CalendarTemplateRepositoryProtocol,
+    CalendarTemplateWeekRepositoryProtocol,
     CalendarWorkspaceRepositoryProtocol,
     FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
@@ -21,6 +24,9 @@ from core.services import (
     AccessSessionService,
     AuthService,
     CalendarEventService,
+    CalendarTemplateEventService,
+    CalendarTemplateService,
+    CalendarTemplateWeekService,
     CalendarWorkspaceService,
     FolderService,
     ProjectAccessService,
@@ -32,6 +38,9 @@ from core.services import (
 from depends.repositories import (
     get_access_session_repository,
     get_calendar_event_repository,
+    get_calendar_template_event_repository,
+    get_calendar_template_repository,
+    get_calendar_template_week_repository,
     get_calendar_workspace_repository,
     get_folder_repository,
     get_project_access_repository,
@@ -175,6 +184,106 @@ def get_calendar_event_create_service(
     return CalendarEventService(
         event_repository,
         workspace_repository=workspace_repository,
+        student_repository=student_repository,
+        group_repository=group_repository,
+    )
+
+
+def get_calendar_event_time_service(
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+) -> CalendarEventService:
+    return CalendarEventService(event_repository, workspace_repository=workspace_repository)
+
+
+def get_calendar_template_service(
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+) -> CalendarTemplateService:
+    return CalendarTemplateService(template_repository)
+
+
+def get_calendar_template_create_service(
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+) -> CalendarTemplateService:
+    return CalendarTemplateService(template_repository, week_repository=week_repository)
+
+
+def get_calendar_template_apply_service(
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+    template_event_repository: Annotated[
+        CalendarTemplateEventRepositoryProtocol, Depends(get_calendar_template_event_repository)
+    ],
+    workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
+    event_repository: Annotated[CalendarEventRepositoryProtocol, Depends(get_calendar_event_repository)],
+    student_repository: Annotated[StudentRepositoryProtocol, Depends(get_student_repository)],
+    group_repository: Annotated[StudentGroupRepositoryProtocol, Depends(get_student_group_repository)],
+) -> CalendarTemplateService:
+    return CalendarTemplateService(
+        template_repository,
+        week_repository=week_repository,
+        template_event_repository=template_event_repository,
+        workspace_repository=workspace_repository,
+        event_repository=event_repository,
+        student_repository=student_repository,
+        group_repository=group_repository,
+    )
+
+
+def get_calendar_template_week_service(
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+) -> CalendarTemplateWeekService:
+    return CalendarTemplateWeekService(template_repository, week_repository)
+
+
+def get_calendar_template_week_content_service(
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+    template_event_repository: Annotated[
+        CalendarTemplateEventRepositoryProtocol, Depends(get_calendar_template_event_repository)
+    ],
+) -> CalendarTemplateWeekService:
+    return CalendarTemplateWeekService(
+        template_repository, week_repository, template_event_repository=template_event_repository
+    )
+
+
+def get_calendar_template_event_list_service(
+    template_event_repository: Annotated[
+        CalendarTemplateEventRepositoryProtocol, Depends(get_calendar_template_event_repository)
+    ],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+) -> CalendarTemplateEventService:
+    return CalendarTemplateEventService(template_event_repository, week_repository)
+
+
+def get_calendar_template_event_service(
+    template_event_repository: Annotated[
+        CalendarTemplateEventRepositoryProtocol, Depends(get_calendar_template_event_repository)
+    ],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+) -> CalendarTemplateEventService:
+    return CalendarTemplateEventService(
+        template_event_repository, week_repository, template_repository=template_repository
+    )
+
+
+def get_calendar_template_event_create_service(
+    template_event_repository: Annotated[
+        CalendarTemplateEventRepositoryProtocol, Depends(get_calendar_template_event_repository)
+    ],
+    week_repository: Annotated[CalendarTemplateWeekRepositoryProtocol, Depends(get_calendar_template_week_repository)],
+    template_repository: Annotated[CalendarTemplateRepositoryProtocol, Depends(get_calendar_template_repository)],
+    student_repository: Annotated[StudentRepositoryProtocol, Depends(get_student_repository)],
+    group_repository: Annotated[StudentGroupRepositoryProtocol, Depends(get_student_group_repository)],
+) -> CalendarTemplateEventService:
+    return CalendarTemplateEventService(
+        template_event_repository,
+        week_repository,
+        template_repository=template_repository,
         student_repository=student_repository,
         group_repository=group_repository,
     )

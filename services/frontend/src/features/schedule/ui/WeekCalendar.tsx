@@ -26,6 +26,8 @@ export type WeekCalendarProps = {
   onAddEvent: (date: Date) => void;
   onEventTimeChange: (change: EventTimeChange) => void;
   onEventContextMenu: (menu: EventContextMenu) => void;
+  /** Подпись колонки дня; по умолчанию «Пн 21.12», у шаблона — только день недели. */
+  formatDayTitle?: (date: Date) => string;
 };
 
 /**
@@ -71,6 +73,7 @@ export function WeekCalendar({
   onAddEvent,
   onEventTimeChange,
   onEventContextMenu,
+  formatDayTitle = formatDayHeader,
 }: WeekCalendarProps) {
   const calendarRef = useRef<CalendarRef>(null);
   const contextMenuRef = useRef(onEventContextMenu);
@@ -105,7 +108,7 @@ export function WeekCalendar({
           {...buildWeekCalendarOptions({ monday, axis, events })}
           dayHeaderContent={(info) => (
             <div className="schedule-day-header">
-              <span className="schedule-day-header__title">{formatDayHeader(info.date)}</span>
+              <span className="schedule-day-header__title">{formatDayTitle(info.date)}</span>
               <IconButton
                 size="small"
                 tooltip="Добавить занятие"
@@ -117,9 +120,16 @@ export function WeekCalendar({
           dayHeaderDidMount={(info) => {
             // Без navLinks FullCalendar прячет содержимое заголовка (aria-hidden) и читает
             // скрытую полную дату; кнопка «+» внутри должна оставаться доступной.
-            info.el
-              .querySelectorAll(':scope > [aria-hidden="true"]')
-              .forEach((node) => node.removeAttribute("aria-hidden"));
+            const content = Array.from(
+              info.el.querySelectorAll(':scope > [aria-hidden="true"]'),
+            );
+            content.forEach((node) => node.removeAttribute("aria-hidden"));
+            if (content.length > 0 && formatDayTitle !== formatDayHeader) {
+              // Со своей подписью дня (опорная неделя шаблона) скрытая дата не должна звучать.
+              Array.from(info.el.children)
+                .filter((node) => !content.includes(node))
+                .forEach((node) => node.setAttribute("aria-hidden", "true"));
+            }
           }}
           eventContent={(info) => (
             <div className="schedule-event">

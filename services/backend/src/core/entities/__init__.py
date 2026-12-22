@@ -1,6 +1,9 @@
 from .access_session import AccessSession
 from .base import Entity, SoftDeleteMixin, TimeStampMixin
 from .calendar_event import CalendarEvent
+from .calendar_template import CalendarTemplate
+from .calendar_template_event import CalendarTemplateEvent
+from .calendar_template_week import CalendarTemplateWeek
 from .calendar_workspace import CalendarWorkspace
 from .folder import Folder
 from .project_access import ProjectAccess
@@ -14,6 +17,9 @@ from .text_filter import TextFilter
 __all__ = [
     "AccessSession",
     "CalendarEvent",
+    "CalendarTemplate",
+    "CalendarTemplateEvent",
+    "CalendarTemplateWeek",
     "CalendarWorkspace",
     "Entity",
     "Folder",

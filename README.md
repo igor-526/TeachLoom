@@ -68,6 +68,7 @@ make fe
 - [GET /health](docs/instructions/api-health.md)
 - Чтение проектов (`/projects`, `PROJECTS_PATH`) — см. [инструкцию backend](docs/instructions/backend.md#чтение-проектов-projects_path)
 - Расписание (`013_calendar`): воркспейсы, занятия недели и штатное сидирование — [backend](docs/instructions/backend.md#расписание-013_calendar). На [экране `/schedule`](docs/instructions/frontend.md#расписание-013_calendar) воркспейс создаётся из списка, занятие — через «+» справа от даты. Поиск общий для учеников и групп, окончание через час можно изменить. Удаление — через меню ПКМ с подтверждением.
+- Шаблоны расписания (`014_calendar_templates`) описаны в инструкциях [backend](docs/instructions/backend.md#шаблоны-расписания-014_calendar_templates) и [frontend](docs/instructions/frontend.md#шаблоны-расписания-014_calendar_templates). Экран `/schedule/templates` открывается кнопкой «Шаблоны» на `/schedule`, поддерживает циклы из 1..52 недель с добавлением, дублированием, обменом, очисткой и удалением недель и применяет шаблон к выбранному воркспейсу с пропуском занятых недель целиком.
 - [Smoke-проверка](docs/instructions/smoke.md)
 - [Деплой и CI/CD](docs/instructions/deploy.md)
 - Инфраструктура сервера и CI/CD проектов — локально в `.infra/docs/` (каталог исключён из git через `.gitignore`; без приватных ключей, токенов и паролей)

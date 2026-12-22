@@ -181,7 +181,10 @@ async def test_change_time_keeps_participant(store: CalendarStore, workspace: Ca
     event = store.add_event(workspace, _at(1, 10), _at(1, 11), student_id=student.id)
     store.students.students[student.id] = student.model_copy(update={"is_deleted": True})
 
-    card = await CalendarEventService(calendar_event_repository(store)).change_event_time(
+    service = CalendarEventService(
+        calendar_event_repository(store), workspace_repository=calendar_workspace_repository(store)
+    )
+    card = await service.change_event_time(
         event.id, CalendarEventTimeRequest(starts_at=_at(3, 12, 30), ends_at=_at(3, 13, 30))
     )
     assert (card.id, card.student_id, card.group_id, card.workspace_id) == (event.id, student.id, None, workspace.id)
@@ -189,7 +192,7 @@ async def test_change_time_keeps_participant(store: CalendarStore, workspace: Ca
         datetime(2026, 12, 24, 9, 30, tzinfo=UTC),
         datetime(2026, 12, 24, 10, 30, tzinfo=UTC),
     )
-    assert store.calls == ["events.update_time_active"]
+    assert store.calls == ["workspaces.lock", "events.update_time_active"]
 
 
 @pytest.mark.parametrize(
@@ -213,7 +216,9 @@ async def test_change_time_rejects_invalid_time(
 async def test_change_time_of_deleted_event(store: CalendarStore, workspace: CalendarWorkspace) -> None:
     group_id = store.students.add_group("Английский").id
     event = store.add_event(workspace, _at(1, 10), _at(1, 11), group_id=group_id)
-    service = CalendarEventService(calendar_event_repository(store))
+    service = CalendarEventService(
+        calendar_event_repository(store), workspace_repository=calendar_workspace_repository(store)
+    )
     assert await service.delete_event(event.id) == CalendarEventDeleteResponse()
     for event_id in (event.id, uuid4()):
         with pytest.raises(NotFoundError, match="^Занятие не найдено$"):
@@ -241,6 +246,11 @@ async def test_operations_require_their_repositories(store: CalendarStore, works
         await bare.list_events(workspace.id, MONDAY, NEXT_MONDAY)
     with pytest.raises(RuntimeError, match="без репозитория воркспейсов"):
         await bare.create_event(workspace.id, _create(group_id=uuid4()))
+    event = store.add_event(workspace, _at(1, 10), _at(1, 11), group_id=store.students.add_group("Английский").id)
+    with pytest.raises(RuntimeError, match="без репозитория воркспейсов"):
+        await bare.change_event_time(event.id, CalendarEventTimeRequest(starts_at=_at(2, 9), ends_at=_at(2, 10)))
+    assert store.events[event.id] == event and "events.update_time_active" not in store.calls
+    del store.events[event.id]
     partial = CalendarEventService(
         calendar_event_repository(store), workspace_repository=calendar_workspace_repository(store)
     )

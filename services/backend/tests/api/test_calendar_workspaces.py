@@ -31,6 +31,7 @@ from depends.services import (
     get_calendar_event_create_service,
     get_calendar_event_list_service,
     get_calendar_event_service,
+    get_calendar_event_time_service,
     get_calendar_workspace_delete_service,
     get_calendar_workspace_service,
 )
@@ -270,7 +271,10 @@ def test_calendar_route_dependencies_are_per_operation() -> None:
                 get_student_group_repository,
             },
         ),
-        ("/calendar-events/{event_id}/time", "POST"): (get_calendar_event_service, {get_calendar_event_repository}),
+        ("/calendar-events/{event_id}/time", "POST"): (
+            get_calendar_event_time_service,
+            {get_calendar_event_repository, get_calendar_workspace_repository},
+        ),
         ("/calendar-events/{event_id}", "DELETE"): (get_calendar_event_service, {get_calendar_event_repository}),
     }
     assert set(routes) == set(expected)

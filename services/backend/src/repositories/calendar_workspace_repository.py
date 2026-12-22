@@ -7,7 +7,8 @@ from models import calendar_workspaces_table
 
 from .abstract_repository import AbstractRepository
 
-# Ключ pg_advisory_xact_lock изменений воркспейсов и создания занятий; отличается от ключей папок и учеников.
+# Ключ pg_advisory_xact_lock записи расписания: изменения воркспейсов, создание и перенос занятий, применение
+# шаблонов. Отличается от ключей папок, учеников, сидирования и наименований шаблонов.
 CALENDAR_WORKSPACES_LOCK_KEY = 7_310_014_216_513_020_013
 
 

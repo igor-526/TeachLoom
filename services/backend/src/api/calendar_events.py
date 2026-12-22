@@ -17,6 +17,7 @@ from depends.services import (
     get_calendar_event_create_service,
     get_calendar_event_list_service,
     get_calendar_event_service,
+    get_calendar_event_time_service,
 )
 
 # Без prefix: маршруты занятий принадлежат ресурсу занятий, даже когда вложены в путь воркспейса.
@@ -59,7 +60,7 @@ async def create_calendar_event(
 async def change_calendar_event_time(
     event_id: Annotated[UUID, Path(description="Идентификатор занятия")],
     payload: CalendarEventTimeRequest,
-    service: Annotated[CalendarEventService, Depends(get_calendar_event_service)],
+    service: Annotated[CalendarEventService, Depends(get_calendar_event_time_service)],
 ) -> CalendarEventCard:
     return await service.change_event_time(event_id, payload)
 

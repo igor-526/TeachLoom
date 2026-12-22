@@ -5,14 +5,10 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { formatStudentName } from "@/lib/studentName";
 import type {
-  CalendarEventCardDto,
-  CalendarEventCreateRequestDto,
-} from "@/types/api/calendarEvents";
-import type {
   CalendarEventFormErrors,
   CalendarEventFormValues,
 } from "@/types/ui/schedule";
-import { validateCalendarEventForm } from "../services/calendarEvents";
+import { checkCalendarEventForm } from "../services/calendarEvents";
 import { resolveScheduleErrorMessage } from "../services/calendarWorkspaces";
 import type { ScheduleParticipants } from "../services/participants";
 import { formatFullDate } from "../services/scheduleWeek";
@@ -33,7 +29,11 @@ type CalendarEventFormModalProps = {
   participants: ScheduleParticipants;
   onClose: () => void;
   onCreated: () => void;
-  save: (payload: CalendarEventCreateRequestDto) => Promise<CalendarEventCardDto>;
+  /** Тело запроса из проверенных значений и дня колонки собирает сервис каждого экрана. */
+  save: (values: CalendarEventFormValues, date: Date) => Promise<unknown>;
+  /** Подпись поля дня: «Дата» в расписании, «День недели» в шаблоне. */
+  dayLabel?: string;
+  formatDay?: (date: Date) => string;
 };
 
 type CalendarEventFormBodyProps = Omit<CalendarEventFormModalProps, "date"> & {
@@ -54,6 +54,8 @@ function CalendarEventFormBody({
   onClose,
   onCreated,
   save,
+  dayLabel = "Дата",
+  formatDay = formatFullDate,
 }: CalendarEventFormBodyProps) {
   const { message } = App.useApp();
   const [values, setValues] = useState<CalendarEventFormValues>(EMPTY_FORM);
@@ -77,15 +79,15 @@ function CalendarEventFormBody({
   ];
 
   const handleSubmit = async () => {
-    const validation = validateCalendarEventForm(values, date);
-    if (!validation.ok) {
-      setErrors(validation.errors);
+    const check = checkCalendarEventForm(values);
+    if (!check.ok) {
+      setErrors(check.errors);
       return;
     }
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await save(validation.payload);
+      await save(check.values, date);
       message.success("Занятие создано");
       onCreated();
     } catch (err: unknown) {
@@ -101,8 +103,8 @@ function CalendarEventFormBody({
         <Alert type="error" showIcon title={submitError} style={{ marginBottom: 16 }} />
       ) : null}
 
-      <Form.Item label="Дата" htmlFor="event-form-date">
-        <Input id="event-form-date" readOnly value={formatFullDate(date)} />
+      <Form.Item label={dayLabel} htmlFor="event-form-date">
+        <Input id="event-form-date" readOnly value={formatDay(date)} />
       </Form.Item>
 
       <Form.Item
@@ -192,6 +194,8 @@ export function CalendarEventFormModal({
   onClose,
   onCreated,
   save,
+  dayLabel,
+  formatDay,
 }: CalendarEventFormModalProps) {
   const [lastDate, setLastDate] = useState(date);
   const [sessionKey, setSessionKey] = useState(0);
@@ -219,6 +223,8 @@ export function CalendarEventFormModal({
           onClose={onClose}
           onCreated={onCreated}
           save={save}
+          dayLabel={dayLabel}
+          formatDay={formatDay}
         />
       ) : null}
     </Modal>

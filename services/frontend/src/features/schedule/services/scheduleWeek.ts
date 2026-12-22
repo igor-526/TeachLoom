@@ -79,7 +79,12 @@ export function formatWeekLabel(monday: Date): string {
 
 /** Заголовок колонки дня: «Пн 21.12». */
 export function formatDayHeader(date: Date): string {
-  return `${WEEKDAY_SHORT[date.getDay()]} ${formatShortDate(date)}`;
+  return `${formatWeekdayShort(date)} ${formatShortDate(date)}`;
+}
+
+/** Краткий день недели: «Пн» … «Вс». */
+export function formatWeekdayShort(date: Date): string {
+  return WEEKDAY_SHORT[date.getDay()];
 }
 
 export function formatTime(date: Date): string {

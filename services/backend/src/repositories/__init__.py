@@ -1,6 +1,9 @@
 from .abstract_repository import AbstractRepository
 from .access_session_repository import AccessSessionRepository
 from .calendar_event_repository import CalendarEventRepository
+from .calendar_template_event_repository import CalendarTemplateEventRepository
+from .calendar_template_repository import CalendarTemplateRepository
+from .calendar_template_week_repository import CalendarTemplateWeekRepository
 from .calendar_workspace_repository import CalendarWorkspaceRepository
 from .folder_repository import FolderRepository
 from .project_access_repository import ProjectAccessRepository
@@ -15,6 +18,9 @@ __all__ = [
     "AbstractRepository",
     "AccessSessionRepository",
     "CalendarEventRepository",
+    "CalendarTemplateEventRepository",
+    "CalendarTemplateRepository",
+    "CalendarTemplateWeekRepository",
     "CalendarWorkspaceRepository",
     "FolderRepository",
     "ProjectAccessRepository",

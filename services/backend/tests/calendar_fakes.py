@@ -129,6 +129,13 @@ class FakeCalendarEventRepository:
         self.store.check()
         return entity
 
+    async def bulk_create(self, entities: list[CalendarEvent]) -> list[CalendarEvent]:
+        self.store.calls.append("events.bulk_create")
+        for entity in entities:
+            self.store.events[entity.id] = entity
+        self.store.check()
+        return list(entities)
+
     async def update_time_active(self, event_id: UUID, starts_at: datetime, ends_at: datetime) -> CalendarEvent | None:
         self.store.calls.append("events.update_time_active")
         event = self.store.events.get(event_id)

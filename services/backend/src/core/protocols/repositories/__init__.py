@@ -1,6 +1,9 @@
 from .access_session_repository_protocol import AccessSessionRepositoryProtocol
 from .base_repository_protocol import BaseRepositoryProtocol
 from .calendar_event_repository_protocol import CalendarEventRepositoryProtocol
+from .calendar_template_event_repository_protocol import CalendarTemplateEventRepositoryProtocol
+from .calendar_template_repository_protocol import CalendarTemplateRepositoryProtocol
+from .calendar_template_week_repository_protocol import CalendarTemplateWeekRepositoryProtocol
 from .calendar_workspace_repository_protocol import CalendarWorkspaceRepositoryProtocol
 from .folder_repository_protocol import FolderRepositoryProtocol
 from .project_access_repository_protocol import ProjectAccessRepositoryProtocol
@@ -14,6 +17,9 @@ __all__ = [
     "AccessSessionRepositoryProtocol",
     "BaseRepositoryProtocol",
     "CalendarEventRepositoryProtocol",
+    "CalendarTemplateEventRepositoryProtocol",
+    "CalendarTemplateRepositoryProtocol",
+    "CalendarTemplateWeekRepositoryProtocol",
     "CalendarWorkspaceRepositoryProtocol",
     "FolderRepositoryProtocol",
     "ProjectAccessRepositoryProtocol",

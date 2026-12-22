@@ -35,7 +35,8 @@ class CalendarEventService:
         group_repository: StudentGroupRepositoryProtocol | None = None,
     ) -> None:
         self._events = event_repository
-        # Нужны только списку и созданию: изменение времени и удаление работают только с занятием.
+        # Воркспейсы нужны списку, созданию и изменению времени (блокировка записи), ученики и группы —
+        # только созданию; удаление работает только с занятием.
         self._workspace_repository = workspace_repository
         self._student_repository = student_repository
         self._group_repository = group_repository
@@ -119,6 +120,8 @@ class CalendarEventService:
 
     async def change_event_time(self, event_id: UUID, payload: CalendarEventTimeRequest) -> CalendarEventCard:
         starts_at, ends_at = CalendarEvent.normalize_time(payload.starts_at, payload.ends_at)
+        # Перенос может заполнить пустую неделю: он ждёт применение шаблона, которое решает, какие недели пусты.
+        await self._workspaces.lock()
         event = await self._events.update_time_active(event_id, starts_at, ends_at)
         if event is None:
             raise NotFoundError(EVENT_NOT_FOUND_DETAIL)

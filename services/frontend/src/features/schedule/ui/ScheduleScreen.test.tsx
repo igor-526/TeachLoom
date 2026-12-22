@@ -770,4 +770,24 @@ describe("ScheduleScreen", () => {
     await waitCalendar();
     expect(eventRequests()).toHaveLength(2);
   });
+
+  it("«Шаблоны» ведёт на /schedule/templates с текущей неделей и неосновным воркспейсом", async () => {
+    const user = userEvent.setup();
+    const view = renderScreen();
+    await waitCalendar();
+    expect(screen.getByRole("link", { name: "Шаблоны" })).toHaveAttribute(
+      "href",
+      "/schedule/templates?week=2026-12-21",
+    );
+    view.unmount();
+
+    renderScreen(`/schedule?workspace=${SCHOOL_ID}&week=2026-12-21`);
+    await waitCalendar();
+    const link = screen.getByRole("link", { name: "Шаблоны" });
+    const href = `/schedule/templates?workspace=${SCHOOL_ID}&week=2026-12-21`;
+    expect(link).toHaveAttribute("href", href);
+
+    await user.click(link);
+    expect(getTestUrl()).toBe(href);
+  });
 });

@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.protocols.repositories import (
     AccessSessionRepositoryProtocol,
     CalendarEventRepositoryProtocol,
+    CalendarTemplateEventRepositoryProtocol,
+    CalendarTemplateRepositoryProtocol,
+    CalendarTemplateWeekRepositoryProtocol,
     CalendarWorkspaceRepositoryProtocol,
     FolderRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
@@ -26,6 +29,9 @@ from core.protocols.repositories import (
 from repositories import (
     AccessSessionRepository,
     CalendarEventRepository,
+    CalendarTemplateEventRepository,
+    CalendarTemplateRepository,
+    CalendarTemplateWeekRepository,
     CalendarWorkspaceRepository,
     FolderRepository,
     ProjectAccessRepository,
@@ -96,3 +102,21 @@ def get_calendar_event_repository(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> CalendarEventRepositoryProtocol:
     return CalendarEventRepository(session)
+
+
+def get_calendar_template_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CalendarTemplateRepositoryProtocol:
+    return CalendarTemplateRepository(session)
+
+
+def get_calendar_template_week_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CalendarTemplateWeekRepositoryProtocol:
+    return CalendarTemplateWeekRepository(session)
+
+
+def get_calendar_template_event_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CalendarTemplateEventRepositoryProtocol:
+    return CalendarTemplateEventRepository(session)

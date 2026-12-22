@@ -16,6 +16,7 @@ from repositories import (
     TeacherEntryTicketRepository,
     acquire_seeding_lock,
 )
+from repositories.calendar_template_repository import CALENDAR_TEMPLATES_LOCK_KEY
 from repositories.calendar_workspace_repository import CALENDAR_WORKSPACES_LOCK_KEY
 from repositories.folder_repository import TREE_LOCK_KEY
 from repositories.seeding_lock_repository import SEEDING_LOCK_KEY
@@ -60,9 +61,16 @@ def _event_row(**values: object) -> dict[str, object]:
 
 
 def test_lock_keys_are_distinct() -> None:
-    keys = {TREE_LOCK_KEY, STUDENTS_LOCK_KEY, CALENDAR_WORKSPACES_LOCK_KEY, SEEDING_LOCK_KEY}
-    assert len(keys) == 4
+    keys = {
+        TREE_LOCK_KEY,
+        STUDENTS_LOCK_KEY,
+        CALENDAR_WORKSPACES_LOCK_KEY,
+        SEEDING_LOCK_KEY,
+        CALENDAR_TEMPLATES_LOCK_KEY,
+    }
+    assert len(keys) == 5
     assert (CALENDAR_WORKSPACES_LOCK_KEY, SEEDING_LOCK_KEY) == (7_310_014_216_513_020_013, 7_310_014_216_513_020_014)
+    assert CALENDAR_TEMPLATES_LOCK_KEY == 7_310_014_216_513_020_015
 
 
 async def test_workspace_reads_and_lock() -> None:

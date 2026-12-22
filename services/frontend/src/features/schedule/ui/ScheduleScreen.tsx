@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, App, Button, Dropdown } from "antd";
+import { SnippetsOutlined } from "@ant-design/icons";
+import { Alert, App, Button } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import type { CalendarWorkspaceCardDto } from "@/types/api/calendarWorkspaces";
 import type { EventContextMenu, WorkspaceModalState } from "@/types/ui/schedule";
@@ -12,6 +13,8 @@ import { useScheduleParticipants } from "../hooks/useScheduleParticipants";
 import { useScheduleUrlState } from "../hooks/useScheduleUrlState";
 import { useWeekEvents } from "../hooks/useWeekEvents";
 import { useWorkspaceEditor } from "../hooks/useWorkspaceEditor";
+import { buildCalendarEventCreatePayload } from "../services/calendarEvents";
+import { buildTemplatesHref } from "../services/calendarTemplates";
 import {
   isNotFoundError,
   resolveScheduleErrorMessage,
@@ -19,6 +22,8 @@ import {
 import { buildWeekCalendarEvents } from "../services/participants";
 import { computeTimeAxisBounds, getWeekRange } from "../services/scheduleWeek";
 import { CalendarEventFormModal } from "./CalendarEventFormModal";
+import { EventContextMenuDropdown } from "./EventContextMenuDropdown";
+import { RouteIconButton } from "./RouteIconButton";
 import { WeekCalendar } from "./WeekCalendar";
 import { WeekSwitcher } from "./WeekSwitcher";
 import { WorkspaceFormModal } from "./WorkspaceFormModal";
@@ -48,6 +53,11 @@ export function ScheduleScreen() {
   );
 
   const { setWorkspace } = url;
+  const selectedWorkspace = workspaces.selected;
+  const templatesHref = buildTemplatesHref(
+    selectedWorkspace && !selectedWorkspace.is_main ? selectedWorkspace.id : null,
+    url.monday,
+  );
   const selectWorkspace = useCallback(
     (workspace: CalendarWorkspaceCardDto) => {
       setWorkspace(workspace.is_main ? null : workspace.id);
@@ -91,19 +101,6 @@ export function ScheduleScreen() {
     });
   };
 
-  const confirmDeleteEvent = useCallback(
-    (eventId: string) => {
-      modal.confirm({
-        title: "Удалить занятие?",
-        okText: "Удалить",
-        okButtonProps: { danger: true },
-        cancelText: "Отмена",
-        onOk: () => interactions.removeEvent(eventId),
-      });
-    },
-    [interactions, modal],
-  );
-
   const handleEventCreated = () => {
     eventEditor.close();
     weekEvents.reload();
@@ -138,6 +135,11 @@ export function ScheduleScreen() {
                 onEdit={workspaceEditor.openEdit}
                 onDelete={confirmDeleteWorkspace}
               />
+              <RouteIconButton
+                tooltip="Шаблоны"
+                icon={<SnippetsOutlined />}
+                href={templatesHref}
+              />
             </div>
             <WeekSwitcher monday={url.monday} onChange={url.setWeek} />
           </>
@@ -168,29 +170,11 @@ export function ScheduleScreen() {
         )}
       </TableViewLayout>
 
-      {menu && (
-        <Dropdown
-          key={`${menu.eventId}:${menu.left}:${menu.top}`}
-          open
-          autoFocus
-          trigger={["click"]}
-          onOpenChange={(open) => {
-            if (!open) setMenu(null);
-          }}
-          menu={{
-            items: [{ key: "delete", label: "Удалить занятие", danger: true }],
-            onClick: () => {
-              setMenu(null);
-              confirmDeleteEvent(menu.eventId);
-            },
-          }}
-        >
-          <span
-            className="schedule-menu-anchor"
-            style={{ left: menu.left, top: menu.top }}
-          />
-        </Dropdown>
-      )}
+      <EventContextMenuDropdown
+        menu={menu}
+        onClose={() => setMenu(null)}
+        onDelete={interactions.removeEvent}
+      />
       <WorkspaceFormModal
         state={workspaceEditor.modal}
         onClose={workspaceEditor.close}
@@ -202,7 +186,7 @@ export function ScheduleScreen() {
         participants={participants.participants}
         onClose={eventEditor.close}
         onCreated={handleEventCreated}
-        save={eventEditor.save}
+        save={(values, date) => eventEditor.save(buildCalendarEventCreatePayload(values, date))}
       />
     </>
   );

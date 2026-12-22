@@ -80,6 +80,7 @@ describe("WeekCalendar", () => {
       "Сб 26.12",
       "Вс 27.12",
     ]);
+    expect(screen.getAllByRole("columnheader")[0]).toHaveAccessibleName(/2026/);
 
     const wednesday = screen.getByText("Ср 23.12").closest(".schedule-day-header") as HTMLElement;
     fireEvent.click(within(wednesday).getByRole("button", { name: "Добавить занятие" }));
@@ -107,5 +108,32 @@ describe("WeekCalendar", () => {
     const notPrevented = fireEvent.contextMenu(content, { clientX: 123, clientY: 456 });
     expect(notPrevented).toBe(false);
     expect(onEventContextMenu).toHaveBeenCalledWith({ eventId: "e1", left: 123, top: 456 });
+  });
+
+  it("formatDayTitle заменяет подпись дня, «+» передаёт дату колонки", () => {
+    const onAddEvent = vi.fn();
+    render(
+      <WeekCalendar
+        monday={MONDAY}
+        axis={{ slotMinTime: "09:00:00", slotMaxTime: "18:00:00" }}
+        events={[]}
+        formatDayTitle={(date) => `день ${date.getDay()}`}
+        onAddEvent={onAddEvent}
+        onEventTimeChange={vi.fn()}
+        onEventContextMenu={vi.fn()}
+      />,
+    );
+
+    const headers = Array.from(
+      screen.getByTestId("schedule-calendar").querySelectorAll(".schedule-day-header__title"),
+    ).map((node) => node.textContent);
+    expect(headers).toEqual(["день 1", "день 2", "день 3", "день 4", "день 5", "день 6", "день 0"]);
+    expect(screen.getAllByRole("columnheader")[0]).toHaveAccessibleName(/^день 1 /);
+    expect(screen.getAllByRole("columnheader")[0]).not.toHaveAccessibleName(/2026/);
+
+    const sunday = screen.getByText("день 0").closest(".schedule-day-header") as HTMLElement;
+    fireEvent.click(within(sunday).getByRole("button", { name: "Добавить занятие" }));
+    const date = onAddEvent.mock.calls[0][0] as Date;
+    expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([2026, 11, 27]);
   });
 });

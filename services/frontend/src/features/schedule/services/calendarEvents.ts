@@ -91,17 +91,18 @@ export type CalendarEventFormValidation =
   | { ok: true; payload: CalendarEventCreateRequestDto }
   | { ok: false; errors: CalendarEventFormErrors };
 
+export type CalendarEventFormCheck =
+  | { ok: true; values: CalendarEventFormValues }
+  | { ok: false; errors: CalendarEventFormErrors };
+
 const EVENT_FORM_FIELDS = new Set<keyof CalendarEventFormErrors>([
   "participantId",
   "start",
   "end",
 ]);
 
-/** Проверка окна занятия и тело создания: время — в день колонки `date`. */
-export function validateCalendarEventForm(
-  values: CalendarEventFormValues,
-  date: Date,
-): CalendarEventFormValidation {
+/** Общая проверка окна занятия (расписание и шаблоны) до сборки тела запроса. */
+export function checkCalendarEventForm(values: CalendarEventFormValues): CalendarEventFormCheck {
   const parsed = CalendarEventFormSchema.safeParse(values);
   if (!parsed.success) {
     const errors: CalendarEventFormErrors = {};
@@ -113,16 +114,33 @@ export function validateCalendarEventForm(
     }
     return { ok: false, errors };
   }
-  const { kind, participantId, start, end } = parsed.data;
+  return { ok: true, values: parsed.data };
+}
+
+/** Тело создания занятия расписания: время — в день колонки `date`. */
+export function buildCalendarEventCreatePayload(
+  values: CalendarEventFormValues,
+  date: Date,
+): CalendarEventCreateRequestDto {
+  const { kind, participantId, start, end } = values;
   return {
-    ok: true,
-    payload: {
-      student_id: kind === "student" ? participantId : null,
-      group_id: kind === "group" ? participantId : null,
-      starts_at: toOffsetIsoString(combineDateAndTime(date, start)),
-      ends_at: toOffsetIsoString(combineDateAndTime(date, end)),
-    },
+    student_id: kind === "student" ? participantId : null,
+    group_id: kind === "group" ? participantId : null,
+    starts_at: toOffsetIsoString(combineDateAndTime(date, start)),
+    ends_at: toOffsetIsoString(combineDateAndTime(date, end)),
   };
+}
+
+/** Проверка окна занятия и тело создания: время — в день колонки `date`. */
+export function validateCalendarEventForm(
+  values: CalendarEventFormValues,
+  date: Date,
+): CalendarEventFormValidation {
+  const check = checkCalendarEventForm(values);
+  if (!check.ok) {
+    return check;
+  }
+  return { ok: true, payload: buildCalendarEventCreatePayload(check.values, date) };
 }
 
 export async function fetchWeekEvents(

@@ -11,6 +11,9 @@ from starlette.exceptions import HTTPException
 from api.access_sessions import router as access_sessions_router
 from api.auth import router as auth_router
 from api.calendar_events import router as calendar_events_router
+from api.calendar_template_events import router as calendar_template_events_router
+from api.calendar_template_weeks import router as calendar_template_weeks_router
+from api.calendar_templates import router as calendar_templates_router
 from api.calendar_workspaces import router as calendar_workspaces_router
 from api.folders import router as folders_router
 from api.project_accesses import router as project_accesses_router
@@ -69,6 +72,9 @@ app.include_router(students_router)
 app.include_router(student_groups_router)
 app.include_router(calendar_workspaces_router)
 app.include_router(calendar_events_router)
+app.include_router(calendar_templates_router)
+app.include_router(calendar_template_weeks_router)
+app.include_router(calendar_template_events_router)
 
 app.add_middleware(
     CORSMiddleware,

@@ -53,6 +53,21 @@ OPERATIONS_WITH_401 = {
     ("post", "/calendar-workspaces/{workspace_id}/events"),
     ("post", "/calendar-events/{event_id}/time"),
     ("delete", "/calendar-events/{event_id}"),
+    ("get", "/calendar-templates"),
+    ("post", "/calendar-templates"),
+    ("post", "/calendar-templates/{template_id}"),
+    ("delete", "/calendar-templates/{template_id}"),
+    ("post", "/calendar-templates/{template_id}/apply"),
+    ("get", "/calendar-templates/{template_id}/weeks"),
+    ("post", "/calendar-templates/{template_id}/weeks"),
+    ("post", "/calendar-template-weeks/{week_id}/duplicate"),
+    ("post", "/calendar-template-weeks/{week_id}/clear"),
+    ("post", "/calendar-template-weeks/{week_id}/swap"),
+    ("delete", "/calendar-template-weeks/{week_id}"),
+    ("get", "/calendar-template-weeks/{week_id}/events"),
+    ("post", "/calendar-template-weeks/{week_id}/events"),
+    ("post", "/calendar-template-events/{event_id}/time"),
+    ("delete", "/calendar-template-events/{event_id}"),
 }
 
 

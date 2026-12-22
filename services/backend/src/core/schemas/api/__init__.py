@@ -6,6 +6,25 @@ from .calendar_events import (
     CalendarEventDeleteResponse,
     CalendarEventTimeRequest,
 )
+from .calendar_template_events import (
+    CalendarTemplateEventCard,
+    CalendarTemplateEventCreateRequest,
+    CalendarTemplateEventDeleteResponse,
+    CalendarTemplateEventTimeRequest,
+)
+from .calendar_template_weeks import (
+    CalendarTemplateWeekCard,
+    CalendarTemplateWeekStatusResponse,
+    CalendarTemplateWeekSwapRequest,
+)
+from .calendar_templates import (
+    CalendarTemplateApplyRequest,
+    CalendarTemplateApplyResponse,
+    CalendarTemplateCard,
+    CalendarTemplateCreateRequest,
+    CalendarTemplateDeleteResponse,
+    CalendarTemplateRenameRequest,
+)
 from .calendar_workspaces import (
     CalendarWorkspaceCard,
     CalendarWorkspaceDeleteResponse,
@@ -53,6 +72,19 @@ __all__ = [
     "CalendarEventCreateRequest",
     "CalendarEventDeleteResponse",
     "CalendarEventTimeRequest",
+    "CalendarTemplateApplyRequest",
+    "CalendarTemplateApplyResponse",
+    "CalendarTemplateCard",
+    "CalendarTemplateCreateRequest",
+    "CalendarTemplateDeleteResponse",
+    "CalendarTemplateEventCard",
+    "CalendarTemplateEventCreateRequest",
+    "CalendarTemplateEventDeleteResponse",
+    "CalendarTemplateEventTimeRequest",
+    "CalendarTemplateRenameRequest",
+    "CalendarTemplateWeekCard",
+    "CalendarTemplateWeekStatusResponse",
+    "CalendarTemplateWeekSwapRequest",
     "CalendarWorkspaceCard",
     "CalendarWorkspaceDeleteResponse",
     "CalendarWorkspaceWriteRequest",

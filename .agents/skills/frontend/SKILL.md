@@ -34,6 +34,7 @@ Next.js App Router (`output: "standalone"`), React 19, TypeScript, ESLint, npm
 - `hooks` — только локальные хуки состояния и запросов через сервисы;
 - `services` — бизнес-логика и вызовы API через `apiFetch` с проверкой ответа
   Zod до передачи в UI. Проверяйте соответствие схемы DTO через `satisfies z.ZodType<Dto>`.
+Вложенный маршрут той же фичи повторяет путь внутри `app` (например `src/features/schedule/app/templates/page.tsx` для `/schedule/templates`).
 
 Общие слои не зависят от фич и маршрутов. Не создавать `shared`, `widgets`, `entities`.
 
