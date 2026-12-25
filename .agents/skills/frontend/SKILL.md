@@ -174,5 +174,5 @@ docker compose -f .docker-compose/docker-compose.frontend.yml -p teachloom-front
 ## Протокол чтения
 
 1. Этот skill и `docs/instructions/frontend.md`.
-2. Change/tasks и write scope handoff.
+2. `## Handoff` и артефакты активного изменения OpenSpec из `read_scope`.
 3. Пайплайн `.agents/skills/project-pipeline/SKILL.md` (роль backend/исполнитель).

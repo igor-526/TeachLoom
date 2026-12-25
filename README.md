@@ -18,7 +18,9 @@
   - `src/migration` — миграции Alembic (PostgreSQL 17).
 - `services/frontend` — Next.js App Router (CSR-only, Node 26), React 19,
   TypeScript, Ant Design, Zod, FullCalendar 7 (расписание), Vitest, Playwright.
-- `openspec` — спецификации и changes (все артефакты на русском языке).
+- `services/mcp-service` — инструменты TeachLoom для MCP-клиентов через
+  Streamable HTTP. Инструмент `whoami` подтверждает доступ преподавателя.
+- `openspec` — действующие спецификации (`openspec/specs/`) и изменения OpenSpec (`openspec/changes/`, все артефакты на русском языке).
 
 Обработанные HTTP-ошибки `400`/`404`/`500` содержат только строковый `detail`
 без traceback при любом `DEBUG`.
@@ -63,6 +65,7 @@ make fe
 ## Документация
 
 - [Backend](docs/instructions/backend.md)
+- [MCP](docs/instructions/mcp.md)
 - [Frontend](docs/instructions/frontend.md)
 - [Makefile](docs/instructions/makefile.md)
 - [GET /health](docs/instructions/api-health.md)
