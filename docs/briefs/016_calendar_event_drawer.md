@@ -110,3 +110,5 @@ CalendarEventService владеет созданием и изменениями
 - `make test` → 0, 722 теста backend, покрытие 99,32%.
 - `npm run typecheck && npm test && npm run build` → 0, 369 тестов frontend и production build.
 - `git diff --cached --check` → 0, состав выпуска проверен.
+- Коммит выпуска `0e0039604cfb53ddafeb40596f83c6521b96d788` и аннотированный тег `0.3.1` отправлены атомарно. Удалённые main, release и разыменованный тег указывают на коммит выпуска.
+- [Deploy release](https://github.com/igor-526/TeachLoom/actions/runs/51763253182) → success. Проверки, публикация образов и развёртывание прошли.
