@@ -32,6 +32,12 @@ class CalendarEventRepositoryProtocol(BaseRepositoryProtocol[CalendarEvent], Pro
 
     async def update_status_active(self, event_id: UUID, status_id: UUID | None) -> CalendarEvent | None: ...
 
+    async def update_details_active(
+        self, event_id: UUID, status_id: UUID | None, comment: str | None
+    ) -> CalendarEvent | None:
+        """Меняет статус и комментарий одной операцией; для неизвестного или удалённого занятия возвращает None."""
+        ...
+
     async def clear_status(self, status_id: UUID) -> None:
         """Снимает статус со всех занятий, в том числе мягко удалённых."""
         ...

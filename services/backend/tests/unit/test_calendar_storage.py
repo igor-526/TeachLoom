@@ -52,6 +52,7 @@ def test_calendar_events_table_metadata() -> None:
         "id",
         "workspace_id",
         "status_id",
+        "comment",
         "student_id",
         "group_id",
         "starts_at",
@@ -71,6 +72,8 @@ def test_calendar_events_table_metadata() -> None:
         [foreign_key] = columns[name].foreign_keys
         assert foreign_key.target_fullname == target and foreign_key.ondelete == "RESTRICT"
     assert columns.status_id.nullable
+    assert isinstance(columns.comment.type, String) and columns.comment.type.length == 2047
+    assert columns.comment.nullable
     assert _ddl(calendar_events_table) == {
         "ix_calendar_events_status_id": (
             "CREATE INDEX ix_calendar_events_status_id ON calendar_events (status_id) WHERE status_id IS NOT NULL"
@@ -102,10 +105,10 @@ def test_calendar_migration(monkeypatch: pytest.MonkeyPatch) -> None:
         ("calendar_events", calendar_events_table),
     ):
         migrated = {item.name: item for item in tables[name]}
-        # Миграция 0008 добавляет status_id после создания таблицы в 0006.
-        assert set(migrated) == set(table.c.keys()) - {"status_id"}
+        later_columns = {"status_id", "comment"}
+        assert set(migrated) == set(table.c.keys()) - later_columns
         for column in table.c:
-            if column.name == "status_id":
+            if column.name in later_columns:
                 continue
             assert migrated[column.name].nullable == column.nullable, f"{name}.{column.name}"
             if isinstance(column.type, String):
@@ -134,6 +137,21 @@ def test_calendar_migration(monkeypatch: pytest.MonkeyPatch) -> None:
         "uq_calendar_workspaces_lower_name",
     ]
     assert [call.args[0] for call in op.drop_table.call_args_list] == ["calendar_events", "calendar_workspaces"]
+
+
+def test_calendar_comment_migration(monkeypatch: pytest.MonkeyPatch) -> None:
+    import alembic
+
+    op = Mock()
+    monkeypatch.setattr(alembic, "op", op)
+    migration = runpy.run_path(str(MIGRATION.with_name("20261225_0009_calendar_event_comment.py")))
+    assert (migration["revision"], migration["down_revision"]) == ("20261225_0009", "20261222_0008")
+    migration["upgrade"]()
+    table, column = op.add_column.call_args.args
+    assert table == "calendar_events"
+    assert column.name == "comment" and column.nullable and column.type.length == 2047
+    migration["downgrade"]()
+    op.drop_column.assert_called_once_with("calendar_events", "comment")
 
 
 def test_calendar_migration_does_not_import_application_code() -> None:

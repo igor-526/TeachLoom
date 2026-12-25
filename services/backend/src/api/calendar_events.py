@@ -9,6 +9,7 @@ from core.schemas.api import (
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
+    CalendarEventDetailsRequest,
     CalendarEventStatusRequest,
     CalendarEventTimeRequest,
 )
@@ -82,3 +83,12 @@ async def change_calendar_event_status(
     service: Annotated[CalendarEventService, Depends(get_calendar_event_status_service)],
 ) -> CalendarEventCard:
     return await service.change_event_status(event_id, payload.status_id)
+
+
+@router.post("/calendar-events/{event_id}/details")
+async def change_calendar_event_details(
+    event_id: Annotated[UUID, Path(description="Идентификатор занятия")],
+    payload: CalendarEventDetailsRequest,
+    service: Annotated[CalendarEventService, Depends(get_calendar_event_status_service)],
+) -> CalendarEventCard:
+    return await service.change_event_details(event_id, payload)

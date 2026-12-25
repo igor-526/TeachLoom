@@ -79,6 +79,7 @@ export function buildWeekCalendarEvents(
     return {
       id: event.id,
       title: formatEventParticipant(event, participants),
+      comment: event.comment,
       start: new Date(event.starts_at),
       end: new Date(event.ends_at),
       status: {

@@ -1,3 +1,4 @@
+import type { CalendarEventCardDto } from "../api/calendarEvents";
 import type { CalendarWorkspaceCardDto } from "../api/calendarWorkspaces";
 
 /** Неделя `[понедельник 00:00, следующий понедельник 00:00)` в поясе браузера. */
@@ -50,9 +51,14 @@ export type CalendarEventFormErrors = Partial<
   Record<"participantId" | "start" | "end", string>
 >;
 
+export type CalendarEventEditorState =
+  | { mode: "create"; date: Date }
+  | { mode: "details"; event: CalendarEventCardDto };
+
 /** Занятие в виде, готовом для недельного календаря. */
 export type WeekCalendarEvent = {
   /** Оформление по статусу; name равно null у занятия без статуса (плашка не выводится). */
+  comment?: string | null;
   status?: { name: string | null; color: string; contrastColor: string };
   id: string;
   title: string;

@@ -183,12 +183,14 @@ def get_calendar_event_create_service(
     workspace_repository: Annotated[CalendarWorkspaceRepositoryProtocol, Depends(get_calendar_workspace_repository)],
     student_repository: Annotated[StudentRepositoryProtocol, Depends(get_student_repository)],
     group_repository: Annotated[StudentGroupRepositoryProtocol, Depends(get_student_group_repository)],
+    user_setting_repository: Annotated[UserSettingRepositoryProtocol, Depends(get_user_setting_repository)],
 ) -> CalendarEventService:
     return CalendarEventService(
         event_repository,
         workspace_repository=workspace_repository,
         student_repository=student_repository,
         group_repository=group_repository,
+        user_setting_repository=user_setting_repository,
     )
 
 

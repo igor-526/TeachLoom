@@ -30,6 +30,7 @@ const EVENT = {
   id: EVENT_ID,
   workspace_id: MAIN_ID,
   status_id: null,
+  comment: null,
   student_id: null,
   group_id: "33333333-3333-4333-8333-333333333333",
   starts_at: "2026-12-22T07:00:00Z",
@@ -377,26 +378,24 @@ describe("schedule hooks", () => {
     );
     const { result } = renderHook(() => {
       const [workspace] = useState<string | null>(MAIN_ID);
-      return useEventEditor(workspace);
+      return useEventEditor(workspace, () => {});
     });
     const date = new Date(2026, 11, 23);
 
     act(() => {
       result.current.open(date);
     });
-    expect(result.current.date).toBe(date);
+    expect(result.current.editor).toEqual({ mode: "create", date });
     await act(async () => {
-      await result.current.save({
-        student_id: null,
-        group_id: EVENT.group_id,
-        starts_at: "2026-12-23T10:00:00+03:00",
-        ends_at: "2026-12-23T11:00:00+03:00",
-      });
+      await result.current.save(
+        { status_id: null, comment: null },
+        { kind: "group", participantId: EVENT.group_id, start: "10:00", end: "11:00" },
+      );
     });
     expect(paths).toEqual([`/calendar-workspaces/${MAIN_ID}/events`]);
     act(() => {
       result.current.close();
     });
-    expect(result.current.date).toBeNull();
+    expect(result.current.editor).toBeNull();
   });
 });

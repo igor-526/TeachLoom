@@ -144,6 +144,19 @@ class FakeCalendarEventRepository:
         event.status_id = status_id
         return event
 
+    async def update_details_active(
+        self, event_id: UUID, status_id: UUID | None, comment: str | None
+    ) -> CalendarEvent | None:
+        self.store.calls.append("events.update_details_active")
+        event = self.store.events.get(event_id)
+        if event is None or event.is_deleted:
+            return None
+        updated = event.model_copy(
+            update={"status_id": status_id, "comment": comment, "updated_at": datetime.now(UTC)}
+        )
+        self.store.events[event_id] = updated
+        return updated
+
     async def clear_status(self, status_id: UUID) -> None:
         for event in self.store.events.values():
             if event.status_id == status_id:

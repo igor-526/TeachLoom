@@ -1,6 +1,6 @@
 [project]
 name = "teachloom-backend"
-version = "0.3.0"
+version = "0.3.1"
 description = "Backend API TeachLoom — сервис помощи преподавателю"
 requires-python = "==3.15.3"
 dependencies = [

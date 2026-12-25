@@ -308,6 +308,8 @@ test("расписание: воркспейс, создание через «+�
   expect(axis.lastSlot).toBe("20:30:00");
 
   // Перенос перетаскиванием со вторника на четверг в то же время.
+  await expect(page.locator(".ant-drawer-mask")).toBeHidden();
+  await scrollGridToBottom(page);
   const from = await center(event);
   const thursday = await center(dayCell(page, THURSDAY));
   const moveResponse = page.waitForResponse(isTimeChange);
@@ -629,5 +631,154 @@ test("статусы занятий: настройки, ПКМ, перенос 
       await request.delete(`${API_BASE_URL}/calendar-workspaces/${id}`);
     }
     if (groupId) await request.delete(`${API_BASE_URL}/student-groups/${groupId}`);
+  }
+});
+
+test("подробности занятия: создание с группой, подсказка и сохранение комментария", async ({ page, request }) => {
+  await signIn(page, request);
+  const name = `E2E подробности ${Date.now()}`;
+  const settingsUrl = `${API_BASE_URL}/user-settings/calendar-statuses`;
+  const settings = await request.get(settingsUrl);
+  expect(settings.status()).toBe(200);
+  const statusUrl = `${API_BASE_URL}/user-settings/${(await settings.json() as IdCard).id}/calendar-statuses`;
+  let workspaceId: string | undefined;
+  let groupId: string | undefined;
+  let statusId: string | undefined;
+
+  try {
+    const workspace = await request.post(`${API_BASE_URL}/calendar-workspaces`, { data: { name } });
+    expect(workspace.status()).toBe(200);
+    workspaceId = (await workspace.json() as IdCard).id;
+    const group = await request.post(`${API_BASE_URL}/student-groups`, {
+      data: { name, comment: "", student_ids: [] },
+    });
+    expect(group.status()).toBe(200);
+    groupId = (await group.json() as IdCard).id;
+    const createdStatus = await request.post(statusUrl, { data: { name, color: "green" } });
+    expect(createdStatus.status()).toBe(200);
+    const { statuses } = await createdStatus.json() as { statuses: Array<IdCard & { name: string }> };
+    statusId = statuses.find((status) => status.name === name)?.id;
+    expect(statusId).toBeTruthy();
+
+    await page.goto(`/schedule?week=${WEEK}&workspace=${workspaceId}`);
+    const header = calendar(page).locator(`[role="columnheader"][data-date="${TUESDAY}"]`);
+    await header.getByRole("button", { name: "Добавить занятие" }).click();
+    const create = page.getByRole("dialog", { name: "Новое занятие" });
+    await expect(create).toHaveClass(/ant-drawer-section/);
+    await create.getByRole("combobox", { name: "Ученик или группа" }).fill(name);
+    await page.locator(`.ant-select-item-option[title="Г: ${name}"]`).click();
+    await fillTime(create, "Начало", "10:00");
+    await create.getByRole("combobox", { name: "Статус" }).click();
+    await page.getByText(name, { exact: true }).filter({ visible: true }).last().click();
+    const initialComment = "Начало комментария\n<b>" + "длинноеслово".repeat(30) + "</b>";
+    await create.getByLabel("Комментарий").fill(initialComment);
+
+    const created = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/${workspaceId}/events`));
+    await create.getByRole("button", { name: "Создать" }).click();
+    const result = await created;
+    expect(result.status()).toBe(200);
+    const eventId = (await result.json() as IdCard).id;
+    const eventUrl = `${API_BASE_URL}/calendar-events/${eventId}`;
+    await expect(create).toBeHidden();
+
+    await page.reload();
+    const event = calendar(page).locator(".schedule-event").filter({ hasText: name });
+    await expectEventColors(event, "rgb(21, 128, 61)");
+    await expectStatusBadge(event, name, "rgb(21, 128, 61)");
+    const preview = event.locator(".schedule-event__comment");
+    await expect(preview).toContainText("Начало комментария");
+    await expect(preview).toHaveCSS("text-overflow", "ellipsis");
+    await event.hover();
+    const tooltip = page.locator(".schedule-event-comment-tooltip");
+    await expect(tooltip).toBeVisible();
+    expect(await tooltip.textContent()).toBe(initialComment);
+    await expect(tooltip).toHaveCSS("white-space", "pre-wrap");
+    await expect(tooltip).toHaveCSS("overflow-wrap", "anywhere");
+
+    await event.click();
+    const details = page.getByRole("dialog", { name: "Подробности занятия" });
+    const comment = details.getByLabel("Комментарий");
+    await expect(details.getByLabel("Ученик или группа")).toHaveValue(name);
+    await expect(details.getByLabel("Время")).toHaveValue("10:00–11:00");
+    await expect(comment).toHaveValue(initialComment);
+    await comment.fill("Отменённый черновик");
+    await details.getByRole("button", { name: "Отмена" }).click();
+    await expect(details).toBeHidden();
+
+    await event.click();
+    await expect(comment).toHaveValue(initialComment);
+    const longComment = "😀".repeat(2046) + "\n";
+    await comment.fill(longComment + "а");
+    const save = details.getByRole("button", { name: "Сохранить" });
+    await expect(save).toBeDisabled();
+    await comment.fill(longComment);
+    await details.getByRole("combobox", { name: "Статус" }).click();
+    await page.locator('.ant-select-item-option[title="Без статуса"]').click();
+    await save.click();
+    await expect(details).toBeHidden();
+    await expectStatusBadge(event, null);
+
+    const oversize = await request.post(`${eventUrl}/details`, {
+      data: { status_id: statusId, comment: longComment + "а" },
+    });
+    expect(oversize.status()).toBe(400);
+    await page.reload();
+    await expectStatusBadge(event, null);
+    await event.click({ button: "right" });
+    await page.getByRole("menuitem", { name }).click();
+    await expectStatusBadge(event, name, "rgb(21, 128, 61)");
+
+    const from = await center(event);
+    const thursday = await center(dayCell(page, THURSDAY));
+    const moved = page.waitForResponse(isTimeChange);
+    await drag(page, from, { x: thursday.x, y: from.y });
+    const movedResult = await moved;
+    expect(movedResult.status()).toBe(200);
+    expect((await movedResult.json() as { comment: string }).comment).toBe(longComment);
+    await event.click();
+    await expect(comment).toHaveValue(longComment);
+    await comment.fill("");
+    await save.click();
+    await expect(details).toBeHidden();
+    await page.reload();
+    await expect(event).toBeVisible();
+    await expect(preview).toHaveCount(0);
+    await event.hover();
+    await expect(tooltip).toHaveCount(0);
+
+    // Низкие карточки должны показывать обе строки целиком, даже когда
+    // FullCalendar обрезает содержимое по фактической высоте события.
+    await page.setViewportSize({ width: 940, height: 720 });
+    for (const [minutes, day] of [[15, TUESDAY], [30, WEDNESDAY]] as const) {
+      const startsAt = await localTime(page, day, 12, 0);
+      const endsAt = await localTime(page, day, 12, minutes);
+      const compactResponse = await request.post(`${API_BASE_URL}/calendar-workspaces/${workspaceId}/events`, {
+        data: {
+          group_id: groupId,
+          status_id: statusId,
+          comment: initialComment,
+          starts_at: new Date(startsAt).toISOString(),
+          ends_at: new Date(endsAt).toISOString(),
+        },
+      });
+      expect(compactResponse.status()).toBe(200);
+    }
+    await page.reload();
+    for (const day of [TUESDAY, WEDNESDAY]) {
+      const compact = dayCell(page, day).locator(".schedule-event").filter({ hasText: name });
+      await compact.scrollIntoViewIfNeeded();
+      const compactPreview = compact.locator(".schedule-event__comment");
+      await expect(compactPreview).toContainText("Начало комментария");
+      for (const part of ["time", "title", "status", "comment"]) {
+        await expect(compact.locator(`.schedule-event__${part}`)).toBeInViewport({ ratio: 1 });
+      }
+    }
+    await dayCell(page, TUESDAY).locator(".schedule-event").hover();
+    await expect(tooltip).toHaveText(initialComment);
+  } finally {
+    if (workspaceId) await request.delete(`${API_BASE_URL}/calendar-workspaces/${workspaceId}`);
+    if (groupId) await request.delete(`${API_BASE_URL}/student-groups/${groupId}`);
+    if (statusId) await request.post(`${statusUrl}/remove`, { data: { id: statusId } });
   }
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusOutlined } from "@ant-design/icons";
+import { Tooltip } from "antd";
 import FullCalendar, { type CalendarOptions, type CalendarRef } from "@fullcalendar/react";
 import interactionPlugin from "@fullcalendar/react/interaction";
 import ruLocale from "@fullcalendar/react/locales/ru";
@@ -24,6 +25,7 @@ export type WeekCalendarProps = {
   axis: TimeAxisBounds;
   events: WeekCalendarEvent[];
   onAddEvent: (date: Date) => void;
+  onEventClick?: (eventId: string) => void;
   onEventTimeChange: (change: EventTimeChange) => void;
   onEventContextMenu: (menu: EventContextMenu) => void;
   /** Подпись колонки дня; по умолчанию «Пн 21.12», у шаблона — только день недели. */
@@ -65,14 +67,13 @@ export function buildWeekCalendarOptions({
       ...(event.status && {
         color: event.status.color,
         contrastColor: event.status.contrastColor,
-        ...(event.status.name !== null && {
-          extendedProps: {
-            statusName: event.status.name,
-            statusColor: event.status.color,
-            statusContrastColor: event.status.contrastColor,
-          },
-        }),
       }),
+      extendedProps: {
+        comment: event.comment,
+        statusName: event.status?.name,
+        statusColor: event.status?.color,
+        statusContrastColor: event.status?.contrastColor,
+      },
     })),
   };
 }
@@ -82,6 +83,7 @@ export function WeekCalendar({
   axis,
   events,
   onAddEvent,
+  onEventClick,
   onEventTimeChange,
   onEventContextMenu,
   formatDayTitle = formatDayHeader,
@@ -142,30 +144,45 @@ export function WeekCalendar({
                 .forEach((node) => node.setAttribute("aria-hidden", "true"));
             }
           }}
-          eventContent={(info) => (
-            <div className="schedule-event">
-              <div className="schedule-event__head">
-                <div className="schedule-event__time">
-                  {info.event.start && info.event.end
-                    ? formatTimeRange(info.event.start, info.event.end)
-                    : info.timeText}
+          eventInteractive={Boolean(onEventClick)}
+          // Минимум для двух строк с учётом отступов и рамки FullCalendar.
+          {...(onEventClick && { eventMinHeight: 34 })}
+          eventClick={onEventClick ? (info) => onEventClick(info.event.id) : undefined}
+          eventContent={(info) => {
+            const { comment, statusName, statusColor, statusContrastColor } = info.event.extendedProps;
+            const content = (
+              <div className="schedule-event">
+                <div className="schedule-event__head">
+                  <div className="schedule-event__time">
+                    {info.event.start && info.event.end
+                      ? formatTimeRange(info.event.start, info.event.end)
+                      : info.timeText}
+                  </div>
+                  {statusName && (
+                    <span
+                      className="schedule-event__status"
+                      title={statusName}
+                      style={{
+                        background: statusContrastColor,
+                        color: statusColor,
+                      }}
+                    >
+                      {statusName}
+                    </span>
+                  )}
                 </div>
-                {info.event.extendedProps.statusName && (
-                  <span
-                    className="schedule-event__status"
-                    title={info.event.extendedProps.statusName}
-                    style={{
-                      background: info.event.extendedProps.statusContrastColor,
-                      color: info.event.extendedProps.statusColor,
-                    }}
-                  >
-                    {info.event.extendedProps.statusName}
-                  </span>
-                )}
+                <div className="schedule-event__body">
+                  <div className="schedule-event__title">{info.event.title}</div>
+                  {comment && <div className="schedule-event__comment">{comment}</div>}
+                </div>
               </div>
-              <div className="schedule-event__title">{info.event.title}</div>
-            </div>
-          )}
+            );
+            return comment && !info.isMirror ? (
+              <Tooltip title={<div className="schedule-event-comment-tooltip">{comment}</div>}>
+                {content}
+              </Tooltip>
+            ) : content;
+          }}
           eventDidMount={(info) => {
             if (info.isMirror) {
               return;

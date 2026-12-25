@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from core.entities.calendar_event import CALENDAR_EVENT_COMMENT_MAX_LENGTH
 from core.schemas.baseschema import BaseSchema
 
 
@@ -12,6 +13,9 @@ class CalendarEventCard(BaseSchema):
 
     id: UUID = Field(default=..., description="Идентификатор занятия")
     status_id: UUID | None = Field(default=..., description="Идентификатор статуса, null для занятия без статуса")
+    comment: str | None = Field(
+        default=..., max_length=CALENDAR_EVENT_COMMENT_MAX_LENGTH, description="Комментарий занятия или null"
+    )
     workspace_id: UUID = Field(default=..., description="Идентификатор воркспейса занятия")
     student_id: UUID | None = Field(default=..., description="Идентификатор ученика; null — занятие с группой")
     group_id: UUID | None = Field(
@@ -25,6 +29,12 @@ class CalendarEventCard(BaseSchema):
 class CalendarEventCreateRequest(BaseSchema):
     """Запрос на создание разового занятия ровно с одним учеником или одной группой."""
 
+    status_id: UUID | None = Field(default=None, description="Идентификатор статуса или null")
+    comment: str | None = Field(
+        default=None,
+        max_length=CALENDAR_EVENT_COMMENT_MAX_LENGTH,
+        description="Текст с переносами; пустая строка и null означают отсутствие комментария",
+    )
     student_id: UUID | None = Field(
         default=None,
         description="Идентификатор не удалённого ученика; null или отсутствие — занятие с группой",
@@ -60,3 +70,13 @@ class CalendarEventStatusRequest(BaseSchema):
     """Выбор статуса для конкретного занятия расписания."""
 
     status_id: UUID | None = Field(default=..., description="Идентификатор статуса, явный null для снятия")
+
+
+class CalendarEventDetailsRequest(CalendarEventStatusRequest):
+    """Одновременная замена статуса и комментария занятия."""
+
+    comment: str | None = Field(
+        default=...,
+        max_length=CALENDAR_EVENT_COMMENT_MAX_LENGTH,
+        description="Текст с переносами; пустая строка и null очищают комментарий",
+    )

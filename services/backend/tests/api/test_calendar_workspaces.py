@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,10 +12,12 @@ from pydantic import SecretStr
 from api.calendar_events import router as calendar_events_router
 from api.calendar_workspaces import router as calendar_workspaces_router
 from api.user_settings import router as user_settings_router
+from core.entities import CALENDAR_EVENT_STATUSES_KEY, UserSetting
 from core.schemas.api import (
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
+    CalendarEventDetailsRequest,
     CalendarEventStatusRequest,
     CalendarEventTimeRequest,
     CalendarStatus,
@@ -77,6 +80,9 @@ def override_calendar_repositories(monkeypatch: pytest.MonkeyPatch) -> CalendarS
     calendar.add_main()
     students = calendar.students
     app.dependency_overrides[get_calendar_workspace_repository] = lambda: calendar_workspace_repository(calendar)
+    settings_repo = AsyncMock()
+    settings_repo.get_by_key.return_value = UserSetting(key=CALENDAR_EVENT_STATUSES_KEY, value=[])
+    app.dependency_overrides[get_user_setting_repository] = lambda: settings_repo
     app.dependency_overrides[get_calendar_event_repository] = lambda: calendar_event_repository(calendar)
     app.dependency_overrides[get_student_repository] = lambda: student_repository(students)
     app.dependency_overrides[get_student_group_repository] = lambda: student_group_repository(students)
@@ -204,6 +210,7 @@ def test_calendar_routes_require_auth(monkeypatch: pytest.MonkeyPatch, store: Ca
         ("post", f"/user-settings/{uuid4()}/calendar-statuses/order", {"ids": []}),
         ("post", f"/user-settings/{uuid4()}/calendar-statuses/remove", {"id": str(uuid4())}),
         ("post", f"/calendar-events/{event_id}/status", {"status_id": None}),
+        ("post", f"/calendar-events/{event_id}/details", {"status_id": None, "comment": None}),
         ("delete", f"/calendar-events/{event_id}", None),
     ):
         response = client.request(method, path, json=payload)
@@ -228,6 +235,7 @@ def test_calendar_openapi_contract() -> None:
         "/user-settings/{setting_id}/calendar-statuses/order": {"post"},
         "/user-settings/{setting_id}/calendar-statuses/remove": {"post"},
         "/calendar-events/{event_id}/status": {"post"},
+        "/calendar-events/{event_id}/details": {"post"},
         "/calendar-events/{event_id}": {"delete"},
     }
     for item in paths.values():
@@ -255,6 +263,7 @@ def test_calendar_openapi_contract() -> None:
         CalendarEventCreateRequest,
         CalendarEventTimeRequest,
         CalendarEventStatusRequest,
+        CalendarEventDetailsRequest,
         CalendarStatus,
         CalendarStatusColor,
         CalendarStatusSettings,
@@ -297,6 +306,7 @@ def test_calendar_route_dependencies_are_per_operation() -> None:
                 get_calendar_workspace_repository,
                 get_student_repository,
                 get_student_group_repository,
+                get_user_setting_repository,
             },
         ),
         ("/calendar-events/{event_id}/time", "POST"): (
@@ -320,6 +330,10 @@ def test_calendar_route_dependencies_are_per_operation() -> None:
             {get_user_setting_repository, get_calendar_event_repository},
         ),
         ("/calendar-events/{event_id}/status", "POST"): (
+            get_calendar_event_status_service,
+            {get_calendar_event_repository, get_calendar_workspace_repository, get_user_setting_repository},
+        ),
+        ("/calendar-events/{event_id}/details", "POST"): (
             get_calendar_event_status_service,
             {get_calendar_event_repository, get_calendar_workspace_repository, get_user_setting_repository},
         ),

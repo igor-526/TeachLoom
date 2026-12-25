@@ -44,7 +44,7 @@ vi.mock("./WeekCalendar", async () => {
           ))}
           {props.events.map((event) => (
             <div key={event.id} data-testid={`event-${event.id}`} data-color={event.status?.color}>
-              <span>{event.title}</span>
+              <button type="button" onClick={() => props.onEventClick?.(event.id)}>{event.title}</button>
               <button type="button" onClick={() => props.onEventContextMenu({ eventId: event.id, left: 10, top: 20 })}>
                 ПКМ
               </button>
@@ -106,6 +106,7 @@ function card(id: string, studentId: string | null, start: Date, end: Date) {
     id,
     workspace_id: MAIN_ID,
     status_id: null,
+    comment: null,
     student_id: studentId,
     group_id: studentId ? null : GROUP_ID,
     starts_at: start.toISOString(),
@@ -177,7 +178,7 @@ function queryDialog(title: string): HTMLElement | null {
   return (
     screen
       .queryAllByRole("dialog")
-      .find((node) => node.querySelector(".ant-modal-title")?.textContent === title) ?? null
+      .find((node) => node.querySelector(".ant-modal-title, .ant-drawer-title")?.textContent === title) ?? null
   );
 }
 
@@ -565,7 +566,7 @@ describe("ScheduleScreen", () => {
     expect(within(dialog).getByLabelText("Дата")).toHaveValue("23.12.2026");
 
     expect(within(dialog).queryAllByRole("radio")).toHaveLength(0);
-    expect(within(dialog).getAllByRole("combobox")).toHaveLength(1);
+    expect(within(dialog).getAllByRole("combobox")).toHaveLength(2);
     await chooseParticipant(dialog, "Иван", "У: Иванов Иван П");
     await fillTime(dialog, "Начало", "10:00");
     expect(within(dialog).getByLabelText("Окончание")).toHaveValue("11:00");
@@ -581,6 +582,8 @@ describe("ScheduleScreen", () => {
     const body = created[0].body as Record<string, string | null>;
     expect(body.student_id).toBe(IVANOV_ID);
     expect(body.group_id).toBeNull();
+    expect(body.status_id).toBeNull();
+    expect(body.comment).toBeNull();
     expect(new Date(body.starts_at!).getTime()).toBe(new Date(2026, 11, 23, 10).getTime());
     expect(new Date(body.ends_at!).getTime()).toBe(new Date(2026, 11, 23, 11).getTime());
     await waitFor(() => expect(eventRequests()).toHaveLength(2));
@@ -674,6 +677,50 @@ describe("ScheduleScreen", () => {
     const body = mutations()[0].body as Record<string, string | null>;
     expect(body.group_id).toBe(GROUP_ID);
     expect(body.student_id).toBeNull();
+  });
+
+  it("подробности сохраняют черновик при ошибке и сбрасывают при смене занятия", async () => {
+    const user = userEvent.setup();
+    const saved = "строка\n<b>текст</b>";
+    eventsResponse = () => HttpResponse.json([{ ...EVENTS[0], comment: saved }, EVENTS[1]]);
+    server.use(
+      http.post(`${BASE}/calendar-events/:id/details`, async ({ request }) => {
+        await record(request);
+        return HttpResponse.json({ detail: "Не удалось сохранить занятие" }, { status: 400 });
+      }),
+    );
+    renderScreen();
+    await waitCalendar();
+    await user.click(screen.getByRole("button", { name: "Иванов Иван П." }));
+    const dialog = await findDialog("Подробности занятия");
+    const input = within(dialog).getByRole("textbox", { name: "Комментарий" });
+    const submit = within(dialog).getByRole("button", { name: "Сохранить" });
+    expect(within(dialog).getByLabelText("Время")).toHaveValue("10:00–11:00");
+    expect(within(dialog).getByLabelText("Ученик или группа")).toHaveAttribute("readonly");
+    expect(input).toHaveValue(saved);
+
+    const limit = "😀".repeat(2046) + "\n";
+    fireEvent.change(input, { target: { value: limit + "а" } });
+    expect(submit).toBeDisabled();
+    expect(mutations()).toHaveLength(0);
+    fireEvent.change(input, { target: { value: limit } });
+    await user.click(submit);
+    expect(await within(dialog).findByText("Не удалось сохранить занятие")).toBeInTheDocument();
+    expect(input).toHaveValue(limit);
+    expect(mutations()).toEqual([{
+      method: "POST",
+      path: `/calendar-events/${EVENT_ID}/details`,
+      query: {},
+      body: { status_id: null, comment: limit },
+    }]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Отмена" }));
+    await user.click(screen.getByRole("button", { name: "Ученик удалён" }));
+    expect(within(await findDialog("Подробности занятия")).getByLabelText("Комментарий")).toHaveValue("");
+    await user.click(within(await findDialog("Подробности занятия")).getByRole("button", { name: "Отмена" }));
+    await user.click(screen.getByRole("button", { name: "Иванов Иван П." }));
+    expect(within(await findDialog("Подробности занятия")).getByLabelText("Комментарий")).toHaveValue(saved);
+    expect(mutations()).toHaveLength(1);
   });
 
   it("меняет цвет занятия и снимает статус одним POST без подтверждения", async () => {

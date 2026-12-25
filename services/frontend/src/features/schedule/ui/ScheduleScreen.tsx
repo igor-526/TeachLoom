@@ -13,7 +13,6 @@ import { useScheduleParticipants } from "../hooks/useScheduleParticipants";
 import { useScheduleUrlState } from "../hooks/useScheduleUrlState";
 import { useWeekEvents } from "../hooks/useWeekEvents";
 import { useWorkspaceEditor } from "../hooks/useWorkspaceEditor";
-import { buildCalendarEventCreatePayload } from "../services/calendarEvents";
 import { buildTemplatesHref } from "../services/calendarTemplates";
 import {
   isNotFoundError,
@@ -21,7 +20,7 @@ import {
 } from "../services/calendarWorkspaces";
 import { buildWeekCalendarEvents } from "../services/participants";
 import { computeTimeAxisBounds, getWeekRange } from "../services/scheduleWeek";
-import { CalendarEventFormModal } from "./CalendarEventFormModal";
+import { CalendarEventDrawer } from "./CalendarEventDrawer";
 import { EventContextMenuDropdown } from "./EventContextMenuDropdown";
 import { RouteIconButton } from "./RouteIconButton";
 import { WeekCalendar } from "./WeekCalendar";
@@ -40,7 +39,7 @@ export function ScheduleScreen() {
   const weekEvents = useWeekEvents(selectedId, week);
   const participants = useScheduleParticipants();
   const workspaceEditor = useWorkspaceEditor();
-  const eventEditor = useEventEditor(selectedId);
+  const eventEditor = useEventEditor(selectedId, weekEvents.reload);
   const interactions = useEventInteractions(weekEvents.reload);
 
   const calendarEvents = useMemo(
@@ -101,11 +100,6 @@ export function ScheduleScreen() {
     });
   };
 
-  const handleEventCreated = () => {
-    eventEditor.close();
-    weekEvents.reload();
-  };
-
   const loadError = workspaces.error ?? weekEvents.error ?? participants.error;
   const retry = () => {
     if (workspaces.error) {
@@ -164,6 +158,10 @@ export function ScheduleScreen() {
             axis={axis}
             events={calendarEvents}
             onAddEvent={eventEditor.open}
+            onEventClick={(eventId) => {
+              const event = weekEvents.events.find((item) => item.id === eventId);
+              if (event) eventEditor.openDetails(event);
+            }}
             onEventTimeChange={(change) => void interactions.changeTime(change)}
             onEventContextMenu={setMenu}
           />
@@ -185,12 +183,12 @@ export function ScheduleScreen() {
         onSaved={handleWorkspaceSaved}
         save={workspaceEditor.save}
       />
-      <CalendarEventFormModal
-        date={eventEditor.date}
+      <CalendarEventDrawer
+        editor={eventEditor.editor}
         participants={participants.participants}
+        settings={weekEvents.settings}
         onClose={eventEditor.close}
-        onCreated={handleEventCreated}
-        save={(values, date) => eventEditor.save(buildCalendarEventCreatePayload(values, date))}
+        save={eventEditor.save}
       />
     </>
   );

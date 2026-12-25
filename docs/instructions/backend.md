@@ -515,14 +515,15 @@ curl -sS "http://127.0.0.1:8400/students/tree?search=иванов"
 | `POST /calendar-workspaces` | карточка | `400`: наименование, дубликат |
 | `POST /calendar-workspaces/{workspace_id}` | карточка | `400`: основной, наименование, дубликат; `404` |
 | `DELETE /calendar-workspaces/{workspace_id}` | `{"status": "ok"}` | `400`: основной; `404` |
-| `GET /calendar-workspaces/{workspace_id}/events?from=&to=` | карточки `{id, workspace_id, student_id, group_id, starts_at, ends_at, status_id}` | `400`: интервал; `404` |
+| `GET /calendar-workspaces/{workspace_id}/events?from=&to=` | карточки `{id, workspace_id, student_id, group_id, starts_at, ends_at, status_id, comment}` | `400`: интервал; `404` |
 | `POST /calendar-workspaces/{workspace_id}/events` | карточка занятия | `400`: участник, время; `404` |
 | `POST /calendar-events/{event_id}/time` | карточка занятия | `400`: время; `404` |
 | `DELETE /calendar-events/{event_id}` | `{"status": "ok"}` | `404` |
 
 - Тела: `{"name"}` для создания и переименования воркспейса;
   `{"student_id", "group_id", "starts_at", "ends_at"}` для создания занятия (ровно
-  одно из `student_id` / `group_id`, второе `null` или отсутствует);
+  одно из `student_id` / `group_id`, второе `null` или отсутствует), с необязательными
+  `status_id` и `comment`;
   `{"starts_at", "ends_at"}` для изменения времени.
 - Наименование воркспейса: после обрезки пробелов `1..100` символов, уникально
   среди активных без учёта регистра и различия «ё»/«е» (включая «основной»).
@@ -777,3 +778,24 @@ curl -sS -X POST "http://127.0.0.1:8400/calendar-templates/<template_id>/apply" 
 рабочей копии выполните `alembic downgrade 20261222_0007`, затем `alembic upgrade head`
 и запустите backend для штатного сидирования. Откат удаляет справочник и
 назначения: если они нужны, заранее сохраните `value` настройки и `calendar_events.status_id`.
+
+
+## Подробности занятия (`016_calendar_event_drawer`)
+
+Ревизия `20261225_0009` добавляет nullable `calendar_events.comment` типа
+`String(2047)`. У старых занятий и занятий из шаблона поле равно `null`.
+Откат до `20261222_0008` удаляет столбец с комментариями.
+
+| Маршрут | Тело | Ответ |
+|---|---|---|
+| `POST /calendar-workspaces/{workspace_id}/events` | Участник и время, необязательные `status_id` и `comment` | `200` с карточкой |
+| `POST /calendar-events/{event_id}/details` | Обязательные `status_id` и `comment`, каждое допускает `null` | `200` с карточкой |
+
+Комментарий — текст с переносами, до 2047 кодовых точек Unicode. Пустая строка
+и `null` сохраняются как `null`. Неизвестный статус, превышение лимита, нулевой
+символ и пропуск обязательного поля дают `400` с `detail`.
+При верном запросе для неизвестного или мягко удалённого занятия возвращается
+`404`. Статус и комментарий обновляются одним условным `UPDATE` активной записи.
+Выбор статуса сериализуется с удалением статуса через блокировку настройки,
+после общей блокировки воркспейсов. Маршруты `/status` и `/time` возвращают
+комментарий в карточке и сохраняют его значение.

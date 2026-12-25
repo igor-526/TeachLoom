@@ -4,6 +4,7 @@ from .calendar_events import (
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
+    CalendarEventDetailsRequest,
     CalendarEventStatusRequest,
     CalendarEventTimeRequest,
 )
@@ -87,6 +88,7 @@ __all__ = [
     "CalendarEventCard",
     "CalendarEventCreateRequest",
     "CalendarEventDeleteResponse",
+    "CalendarEventDetailsRequest",
     "CalendarEventTimeRequest",
     "CalendarTemplateApplyRequest",
     "CalendarTemplateApplyResponse",

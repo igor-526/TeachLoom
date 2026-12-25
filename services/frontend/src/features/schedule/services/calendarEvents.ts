@@ -4,6 +4,7 @@ import type {
   CalendarEventCardDto,
   CalendarEventCreateRequestDto,
   CalendarEventDeleteResponseDto,
+  CalendarEventDetailsRequestDto,
   CalendarEventTimeRequestDto,
 } from "@/types/api/calendarEvents";
 import type {
@@ -13,12 +14,21 @@ import type {
 } from "@/types/ui/schedule";
 import { StatusOkSchema, parseOrThrow } from "./calendarWorkspaces";
 
+export const CALENDAR_EVENT_COMMENT_MAX_LENGTH = 2047;
+
+export function countCommentCodePoints(value: string): number {
+  return Array.from(value).length;
+}
+
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export const CalendarEventCardSchema = z.looseObject({
   id: z.string(),
   workspace_id: z.string(),
   status_id: z.uuid().nullable(),
+  comment: z.string().refine(
+    (value) => countCommentCodePoints(value) <= CALENDAR_EVENT_COMMENT_MAX_LENGTH,
+  ).nullable(),
   student_id: z.string().nullable(),
   group_id: z.string().nullable(),
   starts_at: z.iso.datetime({ offset: true }),
@@ -195,6 +205,17 @@ export async function changeCalendarEventStatus(eventId: string, statusId: strin
   const raw = await apiFetch(`/calendar-events/${encodeURIComponent(eventId)}/status`, {
     method: "POST",
     body: JSON.stringify({ status_id: statusId }),
+  });
+  return parseOrThrow(CalendarEventCardSchema, raw);
+}
+
+export async function changeCalendarEventDetails(
+  eventId: string,
+  payload: CalendarEventDetailsRequestDto,
+): Promise<CalendarEventCardDto> {
+  const raw = await apiFetch<unknown>(`/calendar-events/${encodeURIComponent(eventId)}/details`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
   return parseOrThrow(CalendarEventCardSchema, raw);
 }

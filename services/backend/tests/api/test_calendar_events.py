@@ -1,12 +1,13 @@
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
-from core.entities import CalendarWorkspace
-from depends.repositories import get_calendar_event_repository
+from core.entities import CALENDAR_EVENT_STATUSES_KEY, CalendarWorkspace, UserSetting
+from depends.repositories import get_calendar_event_repository, get_user_setting_repository
 from main import app
 from tests.api.test_calendar_workspaces import assert_error, override_calendar_repositories
 from tests.calendar_fakes import CalendarStore, FakeCalendarEventRepository
@@ -49,6 +50,7 @@ def test_event_lifecycle(client: TestClient, store: CalendarStore, workspace: Ca
         "student_id": student_id,
         "group_id": None,
         "status_id": None,
+        "comment": None,
         "starts_at": "2026-12-22T07:00:00Z",
         "ends_at": "2026-12-22T08:00:00Z",
     }
@@ -213,3 +215,50 @@ def test_unrelated_database_error_is_not_client_error(store: CalendarStore, work
     response = _create(client, workspace.id, student_id=student_id)
     assert_error(response, 500, "На сервере произошла ошибка")
     assert "calendar_events" not in response.text
+
+
+def test_event_details_are_atomic_and_preserved(
+    client: TestClient, store: CalendarStore, workspace: CalendarWorkspace
+) -> None:
+    status_id = str(uuid4())
+    settings_repo = AsyncMock()
+    settings_repo.get_by_key.return_value = UserSetting(
+        key=CALENDAR_EVENT_STATUSES_KEY, value=[{"id": status_id, "name": "Готово", "color": "green"}]
+    )
+    app.dependency_overrides[get_user_setting_repository] = lambda: settings_repo
+    group_id = str(store.students.add_group("Г").id)
+    comment = "Первая строка\n<b>Вторая</b>"
+    created = _create(client, workspace.id, group_id=group_id, status_id=status_id, comment=comment)
+    assert created.status_code == 200, created.text
+    card = created.json()
+    assert (card["status_id"], card["comment"]) == (status_id, comment)
+    event_id = card["id"]
+    details_url = f"/calendar-events/{event_id}/details"
+
+    long_comment = "😀" * 2046 + "\n"
+    body = {"status_id": None, "comment": long_comment}
+    updated = client.post(details_url, json=body)
+    assert updated.status_code == 200, updated.text
+    expected = {**card, **body}
+    assert updated.json() == expected
+    assert_error(client.post(details_url, json={"comment": None}), 400)
+    assert_error(client.post(details_url, json={"status_id": None}), 400)
+    assert_error(client.post(details_url, json={"status_id": status_id, "comment": long_comment + "a"}), 400)
+    assert_error(client.post(details_url, json={"status_id": str(uuid4()), "comment": "другой"}), 400)
+    assert client.get(_events_url(workspace.id), params=WEEK).json() == [expected]
+
+    status_changed = client.post(f"/calendar-events/{event_id}/status", json={"status_id": status_id})
+    moved = client.post(f"/calendar-events/{event_id}/time", json=TIMES)
+    for response in (status_changed, moved):
+        assert response.status_code == 200 and response.json()["comment"] == long_comment
+
+    cleared = client.post(details_url, json={"status_id": status_id, "comment": ""})
+    assert cleared.status_code == 200 and cleared.json()["comment"] is None
+    assert client.delete(f"/calendar-events/{event_id}").status_code == 200
+    assert_error(client.post(details_url, json=body), 404, "Занятие не найдено")
+    assert_error(client.post(f"/calendar-events/{uuid4()}/details", json=body), 404, "Занятие не найдено")
+
+    assert_error(_create(client, workspace.id, group_id=group_id, comment="😀" * 2048), 400)
+    assert_error(_create(client, workspace.id, group_id=group_id, status_id=str(uuid4())), 400)
+    assert_error(_create(client, workspace.id, group_id=group_id, comment="\x00"), 400)
+    assert client.get(_events_url(workspace.id), params=WEEK).json() == []

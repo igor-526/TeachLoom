@@ -1,6 +1,6 @@
 {
   "name": "teachloom-frontend",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Веб-интерфейс TeachLoom — рабочее пространство преподавателя",
   "private": true,
   "scripts": {

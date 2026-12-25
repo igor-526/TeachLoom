@@ -14,6 +14,7 @@ from core.schemas.api import (
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
+    CalendarEventDetailsRequest,
     CalendarEventTimeRequest,
 )
 
@@ -26,7 +27,7 @@ EVENT_NOT_FOUND_DETAIL = "Занятие не найдено"
 
 
 class CalendarEventService:
-    """Список и создание занятий, смена статуса, перенос и мягкое удаление."""
+    """Список и создание занятий, изменение подробностей, перенос и мягкое удаление."""
 
     def __init__(
         self,
@@ -73,6 +74,7 @@ class CalendarEventService:
             id=event.id,
             workspace_id=event.workspace_id,
             status_id=event.status_id,
+            comment=event.comment,
             student_id=event.student_id,
             group_id=event.group_id,
             starts_at=event.starts_at.astimezone(UTC),
@@ -113,6 +115,8 @@ class CalendarEventService:
         now = datetime.now(UTC)
         event = CalendarEvent(
             workspace_id=workspace_id,
+            status_id=payload.status_id,
+            comment=payload.comment,
             student_id=payload.student_id,
             group_id=payload.group_id,
             starts_at=payload.starts_at,
@@ -124,6 +128,8 @@ class CalendarEventService:
         await self._workspaces.lock()
         await self._require_workspace(workspace_id)
         await self._ensure_participant(event)
+        if event.status_id is not None:
+            await self._validate_status(event.status_id)
         await self._events.create(event)
         return self._to_card(event)
 
@@ -141,8 +147,7 @@ class CalendarEventService:
             raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
         return CalendarEventDeleteResponse()
 
-    async def change_event_status(self, event_id: UUID, status_id: UUID | None) -> CalendarEventCard:
-        await self._workspaces.lock()
+    async def _validate_status(self, status_id: UUID | None) -> None:
         # Порядок блокировок: расписание, затем строка настройки. Удаление статуса блокирует ту же строку,
         # поэтому до конца транзакции назначаемый статус не исчезнет из справочника.
         setting = await self._user_settings.get_by_key(CALENDAR_EVENT_STATUSES_KEY, for_update=True)
@@ -150,7 +155,21 @@ class CalendarEventService:
             raise NotFoundError(CALENDAR_STATUS_SETTINGS_NOT_FOUND_DETAIL)
         if status_id is not None and not CalendarEventStatus.contains(setting.value, status_id):
             raise ClientError("Указан несуществующий статус")
+
+    async def change_event_status(self, event_id: UUID, status_id: UUID | None) -> CalendarEventCard:
+        await self._workspaces.lock()
+        await self._validate_status(status_id)
         event = await self._events.update_status_active(event_id, status_id)
+        if event is None:
+            raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
+        return self._to_card(event)
+
+    async def change_event_details(self, event_id: UUID, payload: CalendarEventDetailsRequest) -> CalendarEventCard:
+        comment = CalendarEvent.normalize_comment(payload.comment)
+        await self._workspaces.lock()
+        if payload.status_id is not None:
+            await self._validate_status(payload.status_id)
+        event = await self._events.update_details_active(event_id, payload.status_id, comment)
         if event is None:
             raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
         return self._to_card(event)

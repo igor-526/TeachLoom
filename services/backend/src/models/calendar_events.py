@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Table, false
+from sqlalchemy import Column, DateTime, ForeignKey, Index, String, Table, false
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from utils.basemodel import metadata, soft_delete_columns, timestamp_columns, uuid_pk
@@ -34,6 +34,7 @@ calendar_events_table = Table(
     Column("starts_at", DateTime(timezone=True), nullable=False),
     Column("ends_at", DateTime(timezone=True), nullable=False),
     Column("status_id", PG_UUID(as_uuid=True), nullable=True),
+    Column("comment", String(2047), nullable=True),
     *soft_delete_columns(),
     *timestamp_columns(),
 )

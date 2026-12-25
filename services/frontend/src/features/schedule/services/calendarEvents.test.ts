@@ -23,6 +23,7 @@ const EVENT = {
   id: EVENT_ID,
   workspace_id: WORKSPACE_ID,
   status_id: null,
+  comment: null,
   student_id: STUDENT_ID,
   group_id: null,
   starts_at: "2026-12-22T07:00:00Z",

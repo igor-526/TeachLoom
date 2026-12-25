@@ -53,6 +53,7 @@ OPERATIONS_WITH_401 = {
     ("post", "/calendar-workspaces/{workspace_id}/events"),
     ("post", "/calendar-events/{event_id}/time"),
     ("post", "/calendar-events/{event_id}/status"),
+    ("post", "/calendar-events/{event_id}/details"),
     ("get", "/user-settings/calendar-statuses"),
     ("post", "/user-settings/{setting_id}/calendar-statuses"),
     ("post", "/user-settings/{setting_id}/calendar-statuses/order"),

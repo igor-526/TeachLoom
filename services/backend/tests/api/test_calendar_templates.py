@@ -173,7 +173,7 @@ def test_template_lifecycle(client: TestClient, store: TemplatesStore, workspace
     # Цикл: пустая, группа в среду, пустая — за 5 недель неделя с занятием попадает дважды.
     assert applied == {"created_events": 2, "skipped_weeks": 0}
     created = list(store.calendar.events.values())
-    assert all(event.status_id is None for event in created)
+    assert all(event.status_id is None and event.comment is None for event in created)
 
     assert _ok(client.delete(f"/calendar-templates/{card['id']}")) == ok
     assert [item["id"] for item in _ok(client.get("/calendar-templates"))] == [default["id"]]

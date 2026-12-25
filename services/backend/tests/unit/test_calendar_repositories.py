@@ -262,3 +262,19 @@ async def test_setting_lock_and_conditional_event_update() -> None:
     await events.clear_status(status_id)
     assert "WHERE calendar_events.status_id =" in _sql(session) and "is_deleted" not in _sql(session)
     assert _params(session)["status_id"] is None
+
+
+async def test_update_event_details_writes_both_fields_in_one_statement() -> None:
+    status_id = uuid4()
+    event_id = uuid4()
+    comment = "Строка\n😀"
+    session = _make_session([_event_row(id=event_id, status_id=status_id, comment=comment)])
+    events = get_calendar_event_repository(session)
+    event = await events.update_details_active(event_id, status_id, comment)
+    assert event and (event.id, event.status_id, event.comment) == (event_id, status_id, comment)
+    assert "is_deleted = false" in _sql(session)
+    params = _params(session)
+    assert (params["status_id"], params["comment"]) == (status_id, comment)
+
+    events = get_calendar_event_repository(_make_session())
+    assert await events.update_details_active(event_id, None, None) is None

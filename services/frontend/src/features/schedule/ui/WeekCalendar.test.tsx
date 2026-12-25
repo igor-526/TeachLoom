@@ -37,7 +37,13 @@ describe("WeekCalendar", () => {
     expect(options).not.toHaveProperty("hiddenDays");
     expect(options).not.toHaveProperty("weekends");
     expect(options.events).toEqual([
-      { id: "e1", title: "Иванов Иван П.", start: EVENTS[0].start, end: EVENTS[0].end },
+      {
+        id: "e1",
+        title: "Иванов Иван П.",
+        start: EVENTS[0].start,
+        end: EVENTS[0].end,
+        extendedProps: { comment: undefined, statusName: undefined, statusColor: undefined, statusContrastColor: undefined },
+      },
     ]);
   });
 

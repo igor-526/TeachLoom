@@ -96,6 +96,7 @@ describe("participants service", () => {
           id: "e1",
           workspace_id: "w",
           status_id: null,
+          comment: null,
           student_id: IVANOV.id,
           group_id: null,
           starts_at: "2026-12-22T07:00:00Z",
@@ -109,6 +110,7 @@ describe("participants service", () => {
       {
         id: "e1",
         title: "Иванов Иван П.",
+        comment: null,
         status: { name: null, color: "#475569", contrastColor: "#FFFFFF" },
         start: new Date("2026-12-22T07:00:00Z"),
         end: new Date("2026-12-22T08:00:00Z"),

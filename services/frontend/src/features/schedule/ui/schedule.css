@@ -182,3 +182,42 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.schedule-event__comment {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-event:has(.schedule-event__comment) {
+  container: schedule-event / size;
+  width: 100%;
+}
+
+@container schedule-event (height < 47px) {
+  .schedule-event__body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .schedule-event__comment {
+    border-inline-start: 1px solid currentColor;
+    padding-inline-start: 3px;
+  }
+}
+
+@container schedule-event (height < 32px) {
+  .schedule-event__head,
+  .schedule-event__body,
+  .schedule-event__status {
+    line-height: 12px;
+  }
+}
+
+.schedule-event-comment-tooltip {
+  max-height: min(60dvh, 30rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

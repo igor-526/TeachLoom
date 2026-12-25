@@ -1,40 +1,49 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import type {
-  CalendarEventCardDto,
-  CalendarEventCreateRequestDto,
-} from "@/types/api/calendarEvents";
-import { createCalendarEvent } from "../services/calendarEvents";
+import { useState } from "react";
+import type { CalendarEventCardDto, CalendarEventDetailsRequestDto } from "@/types/api/calendarEvents";
+import type { CalendarEventEditorState, CalendarEventFormValues } from "@/types/ui/schedule";
+import {
+  buildCalendarEventCreatePayload,
+  changeCalendarEventDetails,
+  createCalendarEvent,
+} from "../services/calendarEvents";
 
-export type UseEventEditorResult = {
-  /** Дата колонки открытого окна создания; `null` — окно закрыто. */
-  date: Date | null;
-  open: (date: Date) => void;
-  close: () => void;
-  save: (payload: CalendarEventCreateRequestDto) => Promise<CalendarEventCardDto>;
-};
+export function useEventEditor(workspaceId: string | null, reloadWeek: () => void) {
+  const [session, setSession] = useState<{
+    workspaceId: string;
+    editor: CalendarEventEditorState;
+  } | null>(null);
 
-export function useEventEditor(workspaceId: string | null): UseEventEditorResult {
-  const [date, setDate] = useState<Date | null>(null);
+  const editor = session?.workspaceId === workspaceId ? session.editor : null;
 
-  const open = useCallback((columnDate: Date) => {
-    setDate(columnDate);
-  }, []);
+  function open(date: Date) {
+    if (workspaceId !== null) {
+      setSession({ workspaceId, editor: { mode: "create", date } });
+    }
+  }
 
-  const close = useCallback(() => {
-    setDate(null);
-  }, []);
+  function openDetails(event: CalendarEventCardDto) {
+    setSession({ workspaceId: event.workspace_id, editor: { mode: "details", event } });
+  }
 
-  const save = useCallback(
-    async (payload: CalendarEventCreateRequestDto) => {
-      if (workspaceId === null) {
-        throw new Error("Воркспейс не выбран");
-      }
-      return createCalendarEvent(workspaceId, payload);
-    },
-    [workspaceId],
-  );
+  function close() {
+    setSession(null);
+  }
 
-  return { date, open, close, save };
+  async function save(details: CalendarEventDetailsRequestDto, values: CalendarEventFormValues) {
+    if (editor === null || workspaceId === null) return;
+    if (editor.mode === "create") {
+      await createCalendarEvent(workspaceId, {
+        ...buildCalendarEventCreatePayload(values, editor.date),
+        ...details,
+      });
+    } else {
+      await changeCalendarEventDetails(editor.event.id, details);
+    }
+    setSession((current) => current === session ? null : current);
+    reloadWeek();
+  }
+
+  return { editor, open, openDetails, close, save };
 }
