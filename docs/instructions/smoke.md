@@ -28,7 +28,21 @@ curl --max-time 10 -sS -X PUT -w '\nHTTP %{http_code}\n' "$BASE_URL/health"
 
 ```sh
 docker compose -p teachloom-backend -f .docker-compose/docker-compose.backend.yml --env-file services/backend/.env run --rm backend-migration
+docker compose -p teachloom-backend -f .docker-compose/docker-compose.backend.yml --env-file services/backend/.env exec -w /app/src backend-service uv run --no-sync alembic -c alembic.ini current --check-heads
 ```
+
+## Интеграционный API и MCP
+
+В тестовом экземпляре без активного токена проверьте управление токеном и
+`GET /api/integrations/me` по [контракту backend](backend.md#токен-интеграции-преподавателя).
+Включённая парольная защита должна давать `401` на выпуск без cookie.
+При включённой и отключённой защите запрос к `me` без токена, с одной cookie
+или с неверным `X-Integration-Token` должен давать `401`. После выпуска
+ожидается `200`; после замены прежний токен сразу даёт `401`, новый — `200`.
+Отзовите токен по завершении и проверьте `401` для него и пустой статус
+токена. Храните секреты в памяти процесса, выводите только коды и результаты
+сравнений. Подключение клиента к MCP проверьте по
+[mcp-smoke](../../.agents/skills/mcp-smoke/SKILL.md).
 
 ## Проверка Frontend и E2E
 

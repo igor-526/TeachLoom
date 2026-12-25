@@ -1,0 +1,23 @@
+services:
+  mcp-service:
+    build:
+      context: ../services/mcp-service
+    image: teachloom-mcp:latest
+    container_name: teachloom-mcp-service
+    restart: always
+    env_file:
+      - path: ../services/mcp-service/.env
+        required: false
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8411}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - teachloom_network
+
+networks:
+  teachloom_network:
+    external: true

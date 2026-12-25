@@ -5,6 +5,7 @@ from .calendar_template_weeks import calendar_template_weeks_table
 from .calendar_templates import calendar_templates_table
 from .calendar_workspaces import calendar_workspaces_table
 from .folders import folders_table
+from .integration_tokens import integration_tokens_table
 from .project_accesses import project_accesses_table
 from .project_placements import project_placements_table
 from .student_group_members import student_group_members_table
@@ -22,6 +23,7 @@ __all__ = [
     "calendar_templates_table",
     "calendar_workspaces_table",
     "folders_table",
+    "integration_tokens_table",
     "project_accesses_table",
     "project_placements_table",
     "student_group_members_table",

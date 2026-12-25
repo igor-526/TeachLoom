@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from api.access_sessions import router as access_sessions_router
+from api.auth import INTEGRATION_TOKEN_PATH
 from api.auth import router as auth_router
 from api.calendar_events import router as calendar_events_router
 from api.calendar_template_events import router as calendar_template_events_router
@@ -16,9 +17,10 @@ from api.calendar_template_weeks import router as calendar_template_weeks_router
 from api.calendar_templates import router as calendar_templates_router
 from api.calendar_workspaces import router as calendar_workspaces_router
 from api.folders import router as folders_router
+from api.integrations import router as integrations_router
 from api.project_accesses import router as project_accesses_router
 from api.projects import router as projects_router
-from api.responses import ERROR_CONTENT
+from api.responses import ERROR_CONTENT, NO_STORE_HEADER
 from api.student_groups import router as student_groups_router
 from api.students import router as students_router
 from api.teacher_entry import router as teacher_entry_router
@@ -64,6 +66,7 @@ app = Application(
 )
 
 app.include_router(auth_router)
+app.include_router(integrations_router)
 app.include_router(projects_router)
 app.include_router(project_accesses_router)
 app.include_router(teacher_entry_router)
@@ -107,7 +110,7 @@ async def unauthorized_error_handler(request: Request, exc: UnauthorizedError) -
     return JSONResponse(
         status_code=401,
         content={"detail": str(exc)},
-        headers={"Cache-Control": "no-store"},
+        headers={"Cache-Control": NO_STORE_HEADER},
     )
 
 
@@ -128,4 +131,5 @@ async def method_not_allowed_handler(request: Request, exc: HTTPException) -> JS
 
 @app.exception_handler(Exception)
 async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=500, content={"detail": "На сервере произошла ошибка"})
+    headers = {"Cache-Control": NO_STORE_HEADER} if request.url.path == INTEGRATION_TOKEN_PATH else None
+    return JSONResponse(status_code=500, content={"detail": "На сервере произошла ошибка"}, headers=headers)

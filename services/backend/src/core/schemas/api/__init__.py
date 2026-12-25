@@ -44,6 +44,7 @@ from .folders import (
     FolderSortBy,
     FolderUpdateRequest,
 )
+from .integration_token import IntegrationMeResponse, IntegrationTokenIssueResponse, IntegrationTokenStatusResponse
 from .project_accesses import (
     CreateProjectAccessRequest,
     ProjectAccessActionResponse,
@@ -117,6 +118,9 @@ __all__ = [
     "FolderDetail",
     "FolderSortBy",
     "FolderUpdateRequest",
+    "IntegrationMeResponse",
+    "IntegrationTokenIssueResponse",
+    "IntegrationTokenStatusResponse",
     "ProjectAccessActionResponse",
     "ProjectAccessResponse",
     "ProjectAccessSessionsResponse",

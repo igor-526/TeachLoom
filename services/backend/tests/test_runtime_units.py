@@ -84,6 +84,9 @@ def test_sentry_configure_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     assert kwargs["release"] == "unit-version"
     assert kwargs["traces_sample_rate"] == 0.25
     assert len(kwargs["integrations"]) == 2
+    assert "x-integration-token" in kwargs["data_collection"]["http_headers"]["request"]["terms"]
+    assert kwargs["data_collection"]["stack_frame_variables"] is False
+    assert kwargs["data_collection"]["http_bodies"] == []
 
 
 def test_lifespan_closes_database(monkeypatch: pytest.MonkeyPatch) -> None:

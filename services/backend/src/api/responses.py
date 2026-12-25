@@ -2,6 +2,8 @@
 
 from typing import Any
 
+NO_STORE_HEADER = "no-store"
+
 ERROR_CONTENT: dict[str, Any] = {
     "application/json": {
         "schema": {

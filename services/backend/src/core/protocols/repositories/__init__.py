@@ -6,6 +6,7 @@ from .calendar_template_repository_protocol import CalendarTemplateRepositoryPro
 from .calendar_template_week_repository_protocol import CalendarTemplateWeekRepositoryProtocol
 from .calendar_workspace_repository_protocol import CalendarWorkspaceRepositoryProtocol
 from .folder_repository_protocol import FolderRepositoryProtocol
+from .integration_token_repository_protocol import IntegrationTokenRepositoryProtocol
 from .project_access_repository_protocol import ProjectAccessRepositoryProtocol
 from .project_placement_repository_protocol import ProjectPlacementRepositoryProtocol
 from .student_group_member_repository_protocol import StudentGroupMemberRepositoryProtocol
@@ -24,6 +25,7 @@ __all__ = [
     "CalendarTemplateWeekRepositoryProtocol",
     "CalendarWorkspaceRepositoryProtocol",
     "FolderRepositoryProtocol",
+    "IntegrationTokenRepositoryProtocol",
     "ProjectAccessRepositoryProtocol",
     "ProjectPlacementRepositoryProtocol",
     "StudentGroupMemberRepositoryProtocol",

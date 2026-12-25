@@ -6,6 +6,7 @@ from .calendar_template_repository import CalendarTemplateRepository
 from .calendar_template_week_repository import CalendarTemplateWeekRepository
 from .calendar_workspace_repository import CalendarWorkspaceRepository
 from .folder_repository import FolderRepository
+from .integration_token_repository import IntegrationTokenRepository
 from .project_access_repository import ProjectAccessRepository
 from .project_placement_repository import ProjectPlacementRepository
 from .seeding_lock_repository import acquire_seeding_lock
@@ -25,6 +26,7 @@ __all__ = [
     "CalendarTemplateWeekRepository",
     "CalendarWorkspaceRepository",
     "FolderRepository",
+    "IntegrationTokenRepository",
     "ProjectAccessRepository",
     "ProjectPlacementRepository",
     "StudentGroupMemberRepository",

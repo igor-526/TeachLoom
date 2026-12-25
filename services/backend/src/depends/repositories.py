@@ -19,6 +19,7 @@ from core.protocols.repositories import (
     CalendarTemplateWeekRepositoryProtocol,
     CalendarWorkspaceRepositoryProtocol,
     FolderRepositoryProtocol,
+    IntegrationTokenRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     ProjectPlacementRepositoryProtocol,
     StudentGroupMemberRepositoryProtocol,
@@ -35,6 +36,7 @@ from repositories import (
     CalendarTemplateWeekRepository,
     CalendarWorkspaceRepository,
     FolderRepository,
+    IntegrationTokenRepository,
     ProjectAccessRepository,
     ProjectPlacementRepository,
     StudentGroupMemberRepository,
@@ -62,6 +64,12 @@ def get_teacher_entry_ticket_repository(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> TeacherEntryTicketRepositoryProtocol:
     return TeacherEntryTicketRepository(session)
+
+
+def get_integration_token_repository(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> IntegrationTokenRepositoryProtocol:
+    return IntegrationTokenRepository(session)
 
 
 def get_folder_repository(

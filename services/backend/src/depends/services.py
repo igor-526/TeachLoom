@@ -12,6 +12,7 @@ from core.protocols.repositories import (
     CalendarTemplateWeekRepositoryProtocol,
     CalendarWorkspaceRepositoryProtocol,
     FolderRepositoryProtocol,
+    IntegrationTokenRepositoryProtocol,
     ProjectAccessRepositoryProtocol,
     ProjectPlacementRepositoryProtocol,
     StudentGroupMemberRepositoryProtocol,
@@ -31,6 +32,7 @@ from core.services import (
     CalendarTemplateWeekService,
     CalendarWorkspaceService,
     FolderService,
+    IntegrationTokenService,
     ProjectAccessService,
     ProjectsService,
     StudentGroupService,
@@ -45,6 +47,7 @@ from depends.repositories import (
     get_calendar_template_week_repository,
     get_calendar_workspace_repository,
     get_folder_repository,
+    get_integration_token_repository,
     get_project_access_repository,
     get_project_placement_repository,
     get_student_group_member_repository,
@@ -99,6 +102,12 @@ def get_auth_service(security: Annotated[SecurityProtocol | None, Depends(get_se
         else None
     )
     return AuthService(security=security, password_hash=password_hash)
+
+
+def get_integration_token_service(
+    repository: Annotated[IntegrationTokenRepositoryProtocol, Depends(get_integration_token_repository)],
+) -> IntegrationTokenService:
+    return IntegrationTokenService(repository)
 
 
 def get_project_access_service(

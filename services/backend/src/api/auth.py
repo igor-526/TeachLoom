@@ -2,18 +2,27 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Response
 
-from api.responses import UNAUTHORIZED_RESPONSE
+from api.responses import NO_STORE_HEADER, UNAUTHORIZED_RESPONSE
 from core.schemas import AuthTokenPair
-from core.schemas.api import AuthActionResponse, AuthStatusResponse, TeacherLoginRequest
-from core.services import AuthService
-from depends.services import get_auth_service
+from core.schemas.api import (
+    AuthActionResponse,
+    AuthStatusResponse,
+    IntegrationTokenIssueResponse,
+    IntegrationTokenStatusResponse,
+    TeacherLoginRequest,
+)
+from core.services import AuthService, IntegrationTokenService
+from depends.auth import require_teacher_access
+from depends.services import get_auth_service, get_integration_token_service
 from settings import auth_settings, settings
 
 ACCESS_TOKEN_COOKIE = "access_token"
 REFRESH_TOKEN_COOKIE = "refresh_token"
-NO_STORE_HEADER = "no-store"
+AUTH_PREFIX = "/auth"
+INTEGRATION_TOKEN_ROUTE = "/integration-token"
+INTEGRATION_TOKEN_PATH = f"{AUTH_PREFIX}{INTEGRATION_TOKEN_ROUTE}"
 
-router = APIRouter(prefix="/auth", tags=["Auth"])
+router = APIRouter(prefix=AUTH_PREFIX, tags=["Auth"])
 
 
 def is_secure_cookie() -> bool:
@@ -94,4 +103,34 @@ def refresh_teacher_session(
 def logout_teacher(response: Response) -> AuthActionResponse:
     _clear_auth_cookies(response)
     response.headers["Cache-Control"] = NO_STORE_HEADER
+    return AuthActionResponse()
+
+
+@router.get(INTEGRATION_TOKEN_ROUTE, dependencies=[Depends(require_teacher_access)], responses=UNAUTHORIZED_RESPONSE)
+async def get_integration_token_status(
+    response: Response,
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token_service)],
+) -> IntegrationTokenStatusResponse:
+    response.headers["Cache-Control"] = NO_STORE_HEADER
+    return await service.get_status()
+
+
+@router.post(INTEGRATION_TOKEN_ROUTE, dependencies=[Depends(require_teacher_access)], responses=UNAUTHORIZED_RESPONSE)
+async def issue_integration_token(
+    response: Response,
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token_service)],
+) -> IntegrationTokenIssueResponse:
+    response.headers["Cache-Control"] = NO_STORE_HEADER
+    return await service.issue()
+
+
+@router.delete(
+    INTEGRATION_TOKEN_ROUTE, dependencies=[Depends(require_teacher_access)], responses=UNAUTHORIZED_RESPONSE
+)
+async def revoke_integration_token(
+    response: Response,
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token_service)],
+) -> AuthActionResponse:
+    response.headers["Cache-Control"] = NO_STORE_HEADER
+    await service.revoke()
     return AuthActionResponse()

@@ -17,6 +17,10 @@ from main import (
 
 SECRET = "super-secret-value-123"
 OPERATIONS_WITH_401 = {
+    ("get", "/auth/integration-token"),
+    ("post", "/auth/integration-token"),
+    ("delete", "/auth/integration-token"),
+    ("get", "/api/integrations/me"),
     ("post", "/auth/login"),
     ("post", "/auth/refresh"),
     ("get", "/projects"),

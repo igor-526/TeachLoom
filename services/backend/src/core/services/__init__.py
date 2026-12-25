@@ -7,6 +7,7 @@ from .calendar_template_service import CalendarTemplateService
 from .calendar_template_week_service import CalendarTemplateWeekService
 from .calendar_workspace_service import CalendarWorkspaceService
 from .folder_service import FolderService
+from .integration_token_service import IntegrationTokenService
 from .project_access_service import ProjectAccessService
 from .projects_service import ProjectsService
 from .student_group_service import StudentGroupService
@@ -23,6 +24,7 @@ __all__ = [
     "CalendarTemplateWeekService",
     "CalendarWorkspaceService",
     "FolderService",
+    "IntegrationTokenService",
     "ProjectAccessService",
     "ProjectsService",
     "StudentGroupService",
