@@ -61,3 +61,19 @@ export function getApiBaseUrl(
   }
   return raw.replace(/\/+$/, "");
 }
+
+export function getMcpBaseUrl(
+  env?: Record<string, string | undefined>,
+  location?: BrowserLocationLike,
+): string {
+  const configured = (env ?? {
+    NEXT_PUBLIC_MCP_BASE_URL: process.env.NEXT_PUBLIC_MCP_BASE_URL,
+  }).NEXT_PUBLIC_MCP_BASE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+
+  const api = new URL(getApiBaseUrl(env, location));
+  if (["localhost", "localhost.localdomain", "127.0.0.1", "[::1]"].includes(api.hostname)) {
+    return "http://127.0.0.1:8411";
+  }
+  return api.origin;
+}

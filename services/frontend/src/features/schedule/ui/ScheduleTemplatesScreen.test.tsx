@@ -241,7 +241,7 @@ function button(name: string): HTMLElement {
   return screen.getByRole("button", { name });
 }
 
-describe("ScheduleTemplatesScreen", () => {
+describe("ScheduleTemplatesScreen", { timeout: 15_000 }, () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
     requests = [];

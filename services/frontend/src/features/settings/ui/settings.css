@@ -65,3 +65,12 @@
   flex: 1;
   min-width: 0;
 }
+
+.settings-sections {
+  max-width: 600px;
+  min-width: 0;
+}
+
+.settings-sections code {
+  overflow-wrap: anywhere;
+}

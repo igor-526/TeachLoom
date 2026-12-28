@@ -9,15 +9,11 @@
 - **Триггеры:** `push` в ветку `release` и ручной запуск `workflow_dispatch` (с опциональными параметрами `instance` и `tag`).
 - **Concurrency:** `group: deploy-release`, `cancel-in-progress: false` (последовательное выполнение без отмены активного деплоя).
 - **Права:** `permissions: {}` на уровне workflow; `contents: read` у проверок, `contents: read` + `packages: write` только у задач сборки образов.
-- **Граф зависимостей:**
-  ```text
-  backend-check  ──┐              ┌── backend-build  ──┐
-                   ├── needs ─────┤                    ├── needs ──► deploy (SSH)
-  frontend-check ──┘              └── frontend-build ──┘
-  ```
+- **Граф зависимостей:** три проверки → три сборки и публикации в GHCR → SSH-деплой. Каждая сборка зависит от всех проверок, деплой зависит от всех сборок.
   - `backend-check`: `uv sync --locked`, `ruff check .`, `ruff format --check .`, `mypy src tests`, `flake8 src tests`, `basedpyright`, `pytest -m "not infrastructure"`.
   - `frontend-check`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`.
-  - `backend-build` / `frontend-build`: публикация в GHCR (`ghcr.io/<owner>/teachloom-backend`, `ghcr.io/<owner>/teachloom-frontend`) с тегами `sha-<short>` и `release` и меткой `org.opencontainers.image.source`. Образ frontend собирается с `--build-arg NEXT_PUBLIC_API_BASE_URL=auto`.
+  - `mcp-check`: `uv sync --locked`, `ruff format --check .`, `ruff check .`, `basedpyright`, `pytest`.
+  - `backend-build`, `frontend-build`, `mcp-build`: публикуют `ghcr.io/<owner>/teachloom-backend`, `ghcr.io/<owner>/teachloom-frontend`, `ghcr.io/<owner>/teachloom-mcp` с тегами `sha-<short>` и `release` и меткой `org.opencontainers.image.source`. Образ frontend собирается с `--build-arg NEXT_PUBLIC_API_BASE_URL=auto`.
   - `deploy`: подключение по SSH через встроенный `openssh-client` (временные ключ и `known_hosts` в `$RUNNER_TEMP` с правами `0600` и удалением в `trap ... EXIT`, `StrictHostKeyChecking=yes`, `IdentitiesOnly=yes`, `BatchMode=yes`).
 
 ### GitHub Repository Secrets
@@ -36,14 +32,14 @@
 
 Имена контейнеров:
 - `<prefix>-teachloom-db` — PostgreSQL 17 (управляется `teachloom` в `~/infrastructure/docker-compose.yml`).
-- `<prefix>-teachloom-backend`, `<prefix>-teachloom-migration`, `<prefix>-teachloom-frontend` — управляются `loomupdate` напрямую через `docker run` без `docker compose`.
+- `<prefix>-teachloom-backend`, `<prefix>-teachloom-migration`, `<prefix>-teachloom-frontend` и `<prefix>-teachloom-mcp` — управляются `loomupdate` напрямую через `docker run` без `docker compose`.
 
 ### Каталог `/home/loomupdate/scripts/`
 
-- `deploy.sh` (`0750`) — скрипт обновления (`--all` или `--instance <prefix>`, опционально `--tag <tag>`). Использует `flock`, скачивает оба образа до остановки работающих контейнеров, запускает одноразовую миграцию `alembic -c alembic.ini upgrade head` (при `SKIP_MIGRATIONS=true` пропускает), проверяет `/health` backend и доступность frontend и откатывает контейнер на предыдущий `Image` ID при ошибке. После успешного обновления всех инстансов очищает dangling-образы.
+- `deploy.sh` (`0750`) — скрипт обновления (`--all` или `--instance <prefix>`, опционально `--tag <tag>`). Использует `flock`, скачивает образы до остановки работающих контейнеров, запускает одноразовую миграцию `alembic -c alembic.ini upgrade head` (при `SKIP_MIGRATIONS=true` пропускает), проверяет `/health` backend и доступность frontend и откатывает контейнеры на предыдущие `Image` ID при ошибке. После успешного обновления всех инстансов очищает dangling-образы.
 - `instances.manifest` (`0640`) — список префиксов инстансов для `--all` (один префикс на строку, пустые строки и `#`-комментарии игнорируются).
 - `env/` (`0700`):
-  - `<prefix>.deploy.env` (`0600`) — параметры инстанса (`PREFIX`, `DOCKER_NETWORK`, `BACKEND_IMAGE`, `FRONTEND_IMAGE`, `BACKEND_PORT`, `FRONTEND_PORT`, `PROJECTS_PATH`, `BACKEND_ENV_FILE`, `FRONTEND_ENV_FILE`).
+  - `<prefix>.deploy.env` (`0600`) — параметры инстанса (`PREFIX`, `DOCKER_NETWORK`, `BACKEND_IMAGE`, `FRONTEND_IMAGE`, `BACKEND_PORT`, `FRONTEND_PORT`, `PROJECTS_PATH`, `BACKEND_ENV_FILE`, `FRONTEND_ENV_FILE`, а для MCP — `MCP_IMAGE`, `MCP_PORT`, `MCP_ENV_FILE`).
   - `<prefix>.backend.env` (`0600`) — переменные окружения backend. **Важно:** `docker run --env-file` не снимает кавычки и не интерполирует `$`, поэтому значения (включая `TEACHER_PASSWORD_HASH`) записываются **без кавычек**. Переменную `CORS_ORIGINS` (тип `list[str]`) задавайте как JSON-массив, например `CORS_ORIGINS=["https://example.com"]`, поскольку `pydantic-settings` декодирует `list[str]` из окружения как JSON до `field_validator`.
   - `<prefix>.frontend.env` (`0600`) — `PORT=3400`, `HOSTNAME=0.0.0.0`.
 
@@ -55,6 +51,92 @@
   - `<prefix>-app` — домены приложения и `api.<домен>`;
   - `<prefix>-pres` — отдельно домен презентаций (чтобы домены преподавателя не попадали в SAN).
 - Все порты Docker публикуются только на `127.0.0.1` (так как Docker обходит `ufw`), а на хосте включён `ufw` с политикой `default deny incoming` и разрешёнными только SSH-портом, `80/tcp` и `443/tcp`.
+
+## Подключение MCP к экземпляру
+
+Перед промышленным выпуском расширьте серверный `deploy.sh` и окружение каждого
+экземпляра. Скрипт обновляется на хосте. Подготовку и проверку конфигурации
+выполняйте на стенде.
+
+1. В `<prefix>.deploy.env` добавьте `MCP_IMAGE=ghcr.io/<owner>/teachloom-mcp`,
+   `MCP_PORT` (свободный loopback-порт, например 8111 у первого экземпляра)
+   и `MCP_ENV_FILE` (абсолютный путь к `<prefix>.mcp.env`). Подготовьте этот файл с
+   правами `0600`, без внешних кавычек вокруг значений:
+   ```dotenv
+   BACKEND_URL=http://<prefix>-teachloom-backend:8000
+   MCP_ALLOWED_HOSTS=["api.example.com"]
+   MCP_ALLOWED_ORIGINS=[]
+   SENTRY_ENABLED=false
+   ```
+   Подставьте имя контейнера своего экземпляра и его API-домен. Клиент без
+   `Origin` поддерживается по умолчанию. Для известных браузерных клиентов
+   добавьте их точные origin (с протоколом и, если нужно, портом).
+2. Под блокировкой `flock` проверьте конфигурацию, скачайте все три образа с
+   одним тегом и сохраните идентификаторы текущих образов и параметры запуска
+   для отката. Если нужный образ отсутствует, оставьте прежние контейнеры в работе.
+3. Выполните штатную миграцию и дождитесь её успешного завершения до замены
+   контейнеров. Запустите backend и дождитесь успешного
+   `GET http://127.0.0.1:<BACKEND_PORT>/health`. Затем запустите MCP и frontend.
+   Для MCP используйте параметры своего экземпляра:
+   ```bash
+   docker run -d --name "${PREFIX}-teachloom-mcp" --restart unless-stopped \
+     --network "$DOCKER_NETWORK" --env-file "$MCP_ENV_FILE" \
+     -p "127.0.0.1:${MCP_PORT}:8000" "${MCP_IMAGE}:${deploy_tag}"
+   ```
+   Сеть MCP должна совпадать с сетью backend этого же экземпляра.
+4. С ограничением времени дождитесь ответа `200 {"status":"ok"}` на
+   `GET http://127.0.0.1:<MCP_PORT>/health` и проверьте доступность frontend.
+   При ошибке восстановите предыдущий комплект контейнеров и проверьте их
+   доступность. При первом подключении удалите неработающий MCP. Откат
+   контейнеров сам по себе не откатывает миграции БД.
+
+### Маршруты MCP в системном nginx
+
+В HTTPS-блоке API добавьте точный маршрут `/mcp` и префикс `/t/`, который
+охватывает ссылки с токеном и не отдаёт их backend. Передавайте запросы без
+замены URI. Хост и origin проверяет MCP по спискам экземпляра.
+
+```nginx
+# В TLS server для API-домена.
+location = /mcp {
+    include /etc/nginx/snippets/<prefix>-teachloom-mcp.conf;
+}
+location ^~ /t/ {
+    include /etc/nginx/snippets/<prefix>-teachloom-mcp.conf;
+}
+```
+
+Содержимое `<prefix>-teachloom-mcp.conf` (подставьте `MCP_PORT`):
+
+```nginx
+access_log off;
+error_log /dev/null crit;
+proxy_pass http://127.0.0.1:<MCP_PORT>;
+proxy_http_version 1.1;
+proxy_set_header Host $http_host;
+proxy_set_header Origin $http_origin;
+proxy_set_header Authorization $http_authorization;
+proxy_set_header Cookie "";
+proxy_set_header Referer "";
+proxy_set_header Connection "";
+proxy_cache off;
+proxy_buffering off;
+proxy_hide_header Cache-Control;
+add_header Cache-Control "no-store" always;
+```
+
+Журналы API-домена и HTTP→HTTPS редиректа не должны содержать исходный URI,
+реферер, заголовки авторизации или тело запроса и ответа. Для журналов доступа
+вне MCP-локаций используйте отдельный `log_format` без этих полей. Чтобы не
+записать исходный URI в error log при ошибках до выбора location, отключите
+error log (`error_log /dev/null crit;`) и на уровне server для HTTPS API, его
+HTTP-редиректа и обработчика запросов с неизвестным Host. Не добавляйте внешние
+прокси с журналированием полных URL для этих маршрутов. Убедитесь, что `/t/`
+и `/mcp` идут на loopback-порт нужного экземпляра.
+
+Проверьте конфигурацию командой `sudo nginx -t` перед её применением.
+После применения пройдите [сквозную проверку MCP](mcp.md) через HTTPS с
+тестовым токеном и проверьте отказ старой ссылки сразу после перевыпуска.
 
 ## Домен презентаций: кэш проверки, heartbeat и пинг
 

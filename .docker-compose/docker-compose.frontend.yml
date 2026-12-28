@@ -6,6 +6,7 @@ services:
       args:
         # Host URL для браузера (published backend port), не docker DNS.
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8400}
+        NEXT_PUBLIC_MCP_BASE_URL: ${NEXT_PUBLIC_MCP_BASE_URL:-}
     image: teachloom-frontend:latest
     container_name: teachloom-frontend-service
     restart: always

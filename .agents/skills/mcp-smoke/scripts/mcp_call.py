@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import os
+import ssl
 import subprocess
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -40,6 +41,9 @@ OTHER_WRITE_TOOLS = {
     "create_calendar_event",
     "update_calendar_event",
 }
+# Стенд с самоподписанным сертификатом передаёт свой CA через --ca-file.
+VERIFY: ssl.SSLContext | bool = True
+CONTAINERS = {"backend": "teachloom-backend-service", "mcp": "teachloom-mcp-service"}
 
 
 class SmokeError(Exception):
@@ -56,7 +60,7 @@ async def mcp_connection(base_url: str, token: str, *, in_url: bool = False):
     endpoint = f"/t/{quote(token, safe='')}/mcp" if in_url else "/mcp"
     headers = {} if in_url else {"Authorization": f"Bearer {token}"}
     async with (
-        httpx2.AsyncClient(timeout=10, headers=headers, trust_env=False) as http,
+        httpx2.AsyncClient(timeout=10, headers=headers, trust_env=False, verify=VERIFY) as http,
         streamable_http_client(f"{base_url.rstrip('/')}{endpoint}", http_client=http) as (read, write),
         ClientSession(read, write) as client,
     ):
@@ -569,7 +573,7 @@ def teacher_session(http: httpx2.Client) -> str:
 
 
 def check_logs(since: str, secrets: list[str]) -> None:
-    for container in ("teachloom-backend-service", "teachloom-mcp-service"):
+    for container in CONTAINERS.values():
         result = subprocess.run(
             ["docker", "logs", "--since", since, container],
             capture_output=True,
@@ -582,7 +586,7 @@ def check_logs(since: str, secrets: list[str]) -> None:
             not any(secret.encode() in logs for secret in secrets),
             f"Секрет обнаружен в логах {container}",
         )
-        if container == "teachloom-mcp-service":
+        if container == CONTAINERS["mcp"]:
             require(
                 b"/t/***/mcp" in logs,
                 "В журналах MCP нет маскированного пути подключения",
@@ -594,14 +598,14 @@ async def lifecycle(api_url: str, mcp_url: str) -> None:
     secrets = []
     wrong_token = "invalid-teachloom-smoke-token"
     for url in (api_url, mcp_url):
-        health = httpx2.get(f"{url.rstrip('/')}/health", timeout=10, trust_env=False)
+        health = httpx2.get(f"{url.rstrip('/')}/health", timeout=10, trust_env=False, verify=VERIFY)
         require(
             health.status_code == 200 and health.json() == {"status": "ok"},
             "Один из /health недоступен",
         )
     print("Backend и MCP /health → 200", flush=True)
 
-    with httpx2.Client(base_url=api_url, timeout=10, trust_env=False) as backend:
+    with httpx2.Client(base_url=api_url, timeout=10, trust_env=False, verify=VERIFY) as backend:
         cookie = teacher_session(backend)
         site_headers = {"Cookie": cookie} if cookie else {}
         backend.cookies.clear()
@@ -707,7 +711,16 @@ def main() -> None:
         action="store_true",
         help="При проверке действующего токена подключиться по URL",
     )
+    parser.add_argument("--ca-file", help="PEM-сертификат CA для HTTPS-стенда с собственным сертификатом")
+    parser.add_argument(
+        "--backend-container", default=CONTAINERS["backend"], help="Контейнер backend для проверки логов"
+    )
+    parser.add_argument("--mcp-container", default=CONTAINERS["mcp"], help="Контейнер MCP для проверки логов")
     args = parser.parse_args()
+    global VERIFY
+    if args.ca_file:
+        VERIFY = ssl.create_default_context(cafile=args.ca_file)
+    CONTAINERS.update(backend=args.backend_container, mcp=args.mcp_container)
     # Исключения SDK клиента и HTTP-журналы могут содержать ссылку с токеном.
     logging.disable()
     try:

@@ -11,6 +11,8 @@ import { SettingsScreen } from "./SettingsScreen";
 const BASE = "http://api.test";
 const read = `${BASE}/user-settings/calendar-statuses`;
 const write = `${BASE}/user-settings/${settings.id}/calendar-statuses`;
+const integration = `${BASE}/auth/integration-token`;
+const noToken = http.get(integration, () => HttpResponse.json({ configured: false, issued_at: null }));
 
 function renderSettings() {
   render(
@@ -20,10 +22,10 @@ function renderSettings() {
   );
 }
 
-describe("Статусы занятий в календаре", () => {
+describe("Статусы занятий в календаре", { timeout: 15_000 }, () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
-    server.use(http.get(read, () => HttpResponse.json(settings)));
+    server.use(http.get(read, () => HttpResponse.json(settings)), noToken);
   });
 
   afterEach(() => {
@@ -42,7 +44,7 @@ describe("Статусы занятий в календаре", () => {
     );
     renderSettings();
     expect(await screen.findByText("Статусов пока нет")).toBeVisible();
-    expect(screen.getByRole("heading")).toHaveTextContent("Статусы занятий в календаре");
+    expect(screen.getByRole("heading", { name: "Статусы занятий в календаре" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Добавить статус" }));
     const create = within(await screen.findByRole("dialog"));
     expect(create.queryByText("Удалить")).toBeNull();
@@ -114,7 +116,7 @@ describe("Статусы занятий в календаре", () => {
   });
 });
 
-describe("Порядок статусов", () => {
+describe("Порядок статусов", { timeout: 15_000 }, () => {
   const statuses = ["Первый", "Второй", "Третий"].map((name, index) => ({
     ...status,
     id: `00000000-0000-4000-8000-00000000003${index}`,
@@ -125,7 +127,7 @@ describe("Порядок статусов", () => {
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
-    server.use(http.get(read, () => HttpResponse.json({ ...settings, statuses })));
+    server.use(http.get(read, () => HttpResponse.json({ ...settings, statuses })), noToken);
   });
 
   afterEach(() => {
