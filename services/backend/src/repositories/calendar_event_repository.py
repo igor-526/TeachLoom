@@ -19,6 +19,15 @@ class CalendarEventRepository(AbstractRepository[CalendarEvent]):
     table = calendar_events_table
     entity = CalendarEvent
 
+    async def get_active(self, event_id: UUID) -> CalendarEvent | None:
+        columns = self.table.c
+        stmt = select(self.table).where(columns.id == event_id, columns.is_deleted == false())
+        mapping = (await self.session.execute(stmt)).mappings().first()
+        return None if mapping is None else self.entity.model_validate(dict(mapping))
+
+    async def update_fields_active(self, event: CalendarEvent, fields: set[str]) -> CalendarEvent | None:
+        return await self._update_active(event.id, **event.model_dump(include=fields))
+
     async def list_active_in_range(
         self, workspace_id: UUID, range_start: datetime, range_end: datetime
     ) -> list[CalendarEvent]:
@@ -37,11 +46,14 @@ class CalendarEventRepository(AbstractRepository[CalendarEvent]):
         return [self.entity.model_validate(dict(row)) for row in rows.mappings().all()]
 
     async def update_time_active(self, event_id: UUID, starts_at: datetime, ends_at: datetime) -> CalendarEvent | None:
+        return await self._update_active(event_id, starts_at=starts_at, ends_at=ends_at)
+
+    async def _update_active(self, event_id: UUID, **values: UUID | datetime | str | None) -> CalendarEvent | None:
         columns = self.table.c
         stmt = (
             update(self.table)
             .where(columns.id == event_id, columns.is_deleted == false())
-            .values(starts_at=starts_at, ends_at=ends_at, updated_at=datetime.now(UTC))
+            .values(**values, updated_at=datetime.now(UTC))
             .returning(*columns)
         )
         rows = await self.session.execute(stmt)
@@ -69,28 +81,12 @@ class CalendarEventRepository(AbstractRepository[CalendarEvent]):
         await self.session.execute(stmt)
 
     async def update_status_active(self, event_id: UUID, status_id: UUID | None) -> CalendarEvent | None:
-        columns = self.table.c
-        stmt = (
-            update(self.table)
-            .where(columns.id == event_id, columns.is_deleted == false())
-            .values(status_id=status_id, updated_at=datetime.now(UTC))
-            .returning(*columns)
-        )
-        mapping = (await self.session.execute(stmt)).mappings().first()
-        return None if mapping is None else self.entity.model_validate(dict(mapping))
+        return await self._update_active(event_id, status_id=status_id)
 
     async def update_details_active(
         self, event_id: UUID, status_id: UUID | None, comment: str | None
     ) -> CalendarEvent | None:
-        columns = self.table.c
-        stmt = (
-            update(self.table)
-            .where(columns.id == event_id, columns.is_deleted == false())
-            .values(status_id=status_id, comment=comment, updated_at=datetime.now(UTC))
-            .returning(*columns)
-        )
-        mapping = (await self.session.execute(stmt)).mappings().first()
-        return None if mapping is None else self.entity.model_validate(dict(mapping))
+        return await self._update_active(event_id, status_id=status_id, comment=comment)
 
     async def clear_status(self, status_id: UUID) -> None:
         await self.session.execute(

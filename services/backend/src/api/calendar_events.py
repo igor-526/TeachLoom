@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -6,6 +5,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from api.responses import UNAUTHORIZED_RESPONSE
 from core.schemas.api import (
+    CalendarDateTime,
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
@@ -35,11 +35,11 @@ router = APIRouter(
 async def list_calendar_events(
     workspace_id: Annotated[UUID, Path(description="Идентификатор воркспейса расписания")],
     range_start: Annotated[
-        datetime,
+        CalendarDateTime,
         Query(alias="from", description="Начало интервала включительно, ISO 8601 с часовым поясом"),
     ],
     range_end: Annotated[
-        datetime,
+        CalendarDateTime,
         Query(
             alias="to",
             description="Конец интервала не включительно, ISO 8601 с часовым поясом; не дальше 42 суток от начала",

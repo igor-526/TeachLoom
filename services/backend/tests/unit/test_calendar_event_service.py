@@ -1,15 +1,26 @@
 from datetime import UTC, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
-from core.entities import CALENDAR_EVENT_STATUSES_KEY, CalendarWorkspace, UserSetting
+from core.entities import CALENDAR_EVENT_STATUSES_KEY, CalendarEvent, CalendarWorkspace, UserSetting
 from core.exceptions import ClientError, NotFoundError
-from core.schemas.api import CalendarEventCreateRequest, CalendarEventDeleteResponse, CalendarEventTimeRequest
+from core.protocols.repositories import CalendarEventRepositoryProtocol
+from core.schemas.api import (
+    CalendarEventCreateRequest,
+    CalendarEventDeleteResponse,
+    CalendarEventTimeRequest,
+    CalendarEventUpdateRequest,
+)
 from core.services import CalendarEventService
-from tests.calendar_fakes import CalendarStore, calendar_event_repository, calendar_workspace_repository
+from tests.calendar_fakes import (
+    CalendarStore,
+    FakeCalendarEventRepository,
+    calendar_event_repository,
+    calendar_workspace_repository,
+)
 from tests.student_fakes import student_group_repository, student_repository
 
 MSK = timezone(timedelta(hours=3))
@@ -308,3 +319,52 @@ async def test_change_status_requires_setting(store: CalendarStore, workspace: C
     with pytest.raises(RuntimeError, match="без репозитория настроек"):
         await CalendarEventService(events, workspace_repository=workspaces).change_event_status(event.id, None)
     assert "events.update_status_active" not in store.calls
+
+
+async def test_partial_update_preserves_concurrent_status_removal(
+    store: CalendarStore, workspace: CalendarWorkspace
+) -> None:
+    event = store.add_event(workspace, _at(1, 10), _at(1, 11), group_id=store.students.add_group("Группа").id)
+    status_id = uuid4()
+    event.status_id = status_id
+
+    class RemovingStatusRepository(FakeCalendarEventRepository):
+        async def update_fields_active(self, event: CalendarEvent, fields: set[str]) -> CalendarEvent | None:
+            assert event.status_id == status_id
+            await self.clear_status(status_id)
+            return await super().update_fields_active(event, fields)
+
+    service = CalendarEventService(
+        cast(CalendarEventRepositoryProtocol, RemovingStatusRepository(store)),
+        workspace_repository=calendar_workspace_repository(store),
+    )
+    updated = await service.update_event(
+        event.id, CalendarEventUpdateRequest(ends_at=_at(2, 10), comment="Новый текст")
+    )
+    assert updated.status_id is None and updated.comment == "Новый текст"
+    assert (updated.starts_at, updated.ends_at) == (event.starts_at, _at(2, 10))
+    assert store.calls == [
+        "workspaces.lock",
+        "events.get_active",
+        "workspaces.get_active",
+        "events.update_fields_active",
+    ]
+
+
+async def test_update_does_not_revive_concurrently_deleted_event(
+    store: CalendarStore, workspace: CalendarWorkspace
+) -> None:
+    event = store.add_event(workspace, _at(1, 10), _at(1, 11), group_id=store.students.add_group("Группа").id)
+
+    class DeletingEventRepository(FakeCalendarEventRepository):
+        async def update_fields_active(self, event: CalendarEvent, fields: set[str]) -> CalendarEvent | None:
+            assert await self.soft_delete_active(event.id)
+            return await super().update_fields_active(event, fields)
+
+    service = CalendarEventService(
+        cast(CalendarEventRepositoryProtocol, DeletingEventRepository(store)),
+        workspace_repository=calendar_workspace_repository(store),
+    )
+    with pytest.raises(NotFoundError, match="^Занятие не найдено$"):
+        await service.update_event(event.id, CalendarEventUpdateRequest(comment="Новый текст"))
+    assert store.events[event.id].is_deleted and store.events[event.id].comment is None

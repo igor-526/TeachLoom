@@ -1,12 +1,14 @@
 from .access_sessions import AccessSessionPingResponse, AccessSessionResponse, ProjectAccessSessionsResponse
 from .auth import AuthActionResponse, AuthStatusResponse, TeacherLoginRequest
 from .calendar_events import (
+    CalendarDateTime,
     CalendarEventCard,
     CalendarEventCreateRequest,
     CalendarEventDeleteResponse,
     CalendarEventDetailsRequest,
     CalendarEventStatusRequest,
     CalendarEventTimeRequest,
+    CalendarEventUpdateRequest,
 )
 from .calendar_template_events import (
     CalendarTemplateEventCard,
@@ -88,11 +90,13 @@ __all__ = [
     "AccessSessionResponse",
     "AuthActionResponse",
     "AuthStatusResponse",
+    "CalendarDateTime",
     "CalendarEventCard",
     "CalendarEventCreateRequest",
     "CalendarEventDeleteResponse",
     "CalendarEventDetailsRequest",
     "CalendarEventTimeRequest",
+    "CalendarEventUpdateRequest",
     "CalendarTemplateApplyRequest",
     "CalendarTemplateApplyResponse",
     "CalendarTemplateCard",

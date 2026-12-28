@@ -1,7 +1,12 @@
 import httpx2
 
-from core.services import StudentGroupService, StudentService, WhoamiService
-from depends.repositories import get_student_group_repository, get_student_repository, get_whoami_repository
+from core.services import CalendarService, StudentGroupService, StudentService, WhoamiService
+from depends.repositories import (
+    get_calendar_repository,
+    get_student_group_repository,
+    get_student_repository,
+    get_whoami_repository,
+)
 
 
 def get_whoami_service(client: httpx2.AsyncClient) -> WhoamiService:
@@ -14,3 +19,7 @@ def get_student_service(client: httpx2.AsyncClient) -> StudentService:
 
 def get_student_group_service(client: httpx2.AsyncClient) -> StudentGroupService:
     return StudentGroupService(get_student_group_repository(client))
+
+
+def get_calendar_service(client: httpx2.AsyncClient) -> CalendarService:
+    return CalendarService(get_calendar_repository(client))

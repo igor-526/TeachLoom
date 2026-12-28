@@ -16,6 +16,7 @@ from core.schemas.api import (
     CalendarEventDeleteResponse,
     CalendarEventDetailsRequest,
     CalendarEventTimeRequest,
+    CalendarEventUpdateRequest,
 )
 
 from .calendar_status_settings_service import CALENDAR_STATUS_SETTINGS_NOT_FOUND_DETAIL
@@ -111,6 +112,15 @@ class CalendarEventService:
         )
         return [self._to_card(event) for event in events]
 
+    async def _require_event(self, event_id: UUID) -> CalendarEvent:
+        event = await self._events.get_active(event_id)
+        if event is None:
+            raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
+        return event
+
+    async def get_event(self, event_id: UUID) -> CalendarEventCard:
+        return self._to_card(await self._require_event(event_id))
+
     async def create_event(self, workspace_id: UUID, payload: CalendarEventCreateRequest) -> CalendarEventCard:
         now = datetime.now(UTC)
         event = CalendarEvent(
@@ -132,6 +142,32 @@ class CalendarEventService:
             await self._validate_status(event.status_id)
         await self._events.create(event)
         return self._to_card(event)
+
+    async def update_event(self, event_id: UUID, payload: CalendarEventUpdateRequest) -> CalendarEventCard:
+        await self._workspaces.lock()
+        current = await self._require_event(event_id)
+        changes = payload.model_dump(exclude_unset=True)
+        if not changes:
+            return self._to_card(current)
+        if any(field in changes and changes[field] is None for field in ("workspace_id", "starts_at", "ends_at")):
+            raise ClientError("Воркспейс, начало и окончание занятия не могут быть пустыми")
+
+        assign_participant = "student_id" in changes or "group_id" in changes
+        if assign_participant:
+            changes.update(student_id=payload.student_id, group_id=payload.group_id)
+
+        event = CalendarEvent.model_validate({**current.model_dump(), **changes})
+        await self._require_workspace(event.workspace_id)
+        if assign_participant:
+            await self._ensure_participant(event)
+        if payload.status_id is not None:
+            await self._validate_status(payload.status_id)
+
+        # Справочник может параллельно снять статус. Не записываем обратно поля из снимка карточки.
+        updated = await self._events.update_fields_active(event, set(changes))
+        if updated is None:
+            raise NotFoundError(EVENT_NOT_FOUND_DETAIL)
+        return self._to_card(updated)
 
     async def change_event_time(self, event_id: UUID, payload: CalendarEventTimeRequest) -> CalendarEventCard:
         starts_at, ends_at = CalendarEvent.normalize_time(payload.starts_at, payload.ends_at)

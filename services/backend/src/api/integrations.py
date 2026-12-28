@@ -3,9 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Response
 
-from api import student_groups, students
+from api import calendar_events, calendar_workspaces, student_groups, students
 from api.responses import NO_STORE_HEADER, UNAUTHORIZED_RESPONSE
 from core.schemas.api import (
+    CalendarEventCard,
+    CalendarEventUpdateRequest,
+    CalendarStatus,
     IntegrationMeResponse,
     StudentCard,
     StudentDetail,
@@ -14,9 +17,15 @@ from core.schemas.api import (
     StudentGroupUpdateRequest,
     StudentUpdateRequest,
 )
-from core.services import StudentGroupService, StudentService
+from core.services import CalendarEventService, CalendarStatusSettingsService, StudentGroupService, StudentService
 from depends.auth import require_integration_access
-from depends.services import get_student_group_service, get_student_service
+from depends.services import (
+    get_calendar_event_create_service,
+    get_calendar_event_service,
+    get_calendar_status_settings_service,
+    get_student_group_service,
+    get_student_service,
+)
 
 
 def disable_caching(response: Response) -> None:
@@ -97,3 +106,37 @@ async def remove_integration_student_group_member(
     service: Annotated[StudentGroupService, Depends(get_student_group_service)],
 ) -> StudentGroupDetail:
     return await service.set_member(group_id, student_id, included=False)
+
+
+router.add_api_route("/calendar-workspaces", calendar_workspaces.list_calendar_workspaces, methods=["GET"])
+router.add_api_route(
+    "/calendar-workspaces/{workspace_id}/events", calendar_events.list_calendar_events, methods=["GET"]
+)
+router.add_api_route(
+    "/calendar-workspaces/{workspace_id}/events", calendar_events.create_calendar_event, methods=["POST"]
+)
+router.add_api_route("/calendar-events/{event_id}", calendar_events.delete_calendar_event, methods=["DELETE"])
+
+
+@router.get("/calendar-statuses")
+async def list_integration_calendar_statuses(
+    service: Annotated[CalendarStatusSettingsService, Depends(get_calendar_status_settings_service)],
+) -> list[CalendarStatus]:
+    return (await service.read()).statuses
+
+
+@router.get("/calendar-events/{event_id}")
+async def get_integration_calendar_event(
+    event_id: Annotated[UUID, Path(description="Идентификатор занятия")],
+    service: Annotated[CalendarEventService, Depends(get_calendar_event_service)],
+) -> CalendarEventCard:
+    return await service.get_event(event_id)
+
+
+@router.post("/calendar-events/{event_id}")
+async def update_integration_calendar_event(
+    event_id: Annotated[UUID, Path(description="Идентификатор занятия")],
+    payload: CalendarEventUpdateRequest,
+    service: Annotated[CalendarEventService, Depends(get_calendar_event_create_service)],
+) -> CalendarEventCard:
+    return await service.update_event(event_id, payload)

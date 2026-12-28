@@ -21,10 +21,10 @@ class IntegrationClient:
         token: str,
         decode: Callable[[bytes], T],
         *,
-        search: str | None = None,
+        params: dict[str, str] | None = None,
         payload: BaseModel | None = None,
     ) -> T:
-        response = await self._send(method, endpoint, token, search=search, payload=payload)
+        response = await self._send(method, endpoint, token, params=params, payload=payload)
         try:
             return decode(response.content)
         except ValueError:
@@ -36,7 +36,7 @@ class IntegrationClient:
         endpoint: str,
         token: str,
         *,
-        search: str | None = None,
+        params: dict[str, str] | None = None,
         payload: BaseModel | None = None,
     ) -> httpx2.Response:
         try:
@@ -44,7 +44,7 @@ class IntegrationClient:
                 method,
                 f"/api/integrations/{endpoint}",
                 headers={"X-Integration-Token": token},
-                params={"search": search} if search is not None else None,
+                params=params,
                 json=payload.model_dump(mode="json", exclude_unset=True) if payload is not None else None,
             )
         except httpx2.TimeoutException:

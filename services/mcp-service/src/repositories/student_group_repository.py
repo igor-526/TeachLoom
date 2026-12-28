@@ -22,7 +22,7 @@ class StudentGroupRepository(IntegrationClient):
             "student-groups",
             token,
             _GROUP_CARDS.validate_json,
-            search=search,
+            params={"search": search} if search is not None else None,
         )
 
     async def get_student_group(self, token: str, group_id: UUID) -> StudentGroupDetail:

@@ -25,14 +25,20 @@ READ_TOOLS = {
     "get_student",
     "list_student_groups",
     "get_student_group",
+    "list_calendar_workspaces",
+    "list_calendar_statuses",
+    "list_calendar_events",
+    "get_calendar_event",
 }
-DELETE_TOOLS = {"delete_student", "delete_student_group", "remove_student_group_member"}
+DELETE_TOOLS = {"delete_student", "delete_student_group", "remove_student_group_member", "delete_calendar_event"}
 OTHER_WRITE_TOOLS = {
     "create_student",
     "update_student",
     "create_student_group",
     "update_student_group",
     "add_student_group_member",
+    "create_calendar_event",
+    "update_calendar_event",
 }
 
 
@@ -176,6 +182,7 @@ async def check_students(
             require(
                 len(groups) == 2 and {card["id"] for card in groups} == {g1, g2}, "Поиск групп вернул другой состав"
             )
+            await check_calendar(client, backend, site_headers, token, s1, g1)
             for group_id in (g1, g2):
                 added = await call("add_student_group_member", group_id=group_id, student_id=s1)
                 require(added["student_ids"] == [s1], "Участник не добавлен")
@@ -299,6 +306,248 @@ async def check_students(
             require(
                 all(response.status_code in {200, 404} for response in deleted), "Не удалось удалить тестовые карточки"
             )
+
+
+async def check_calendar(
+    client: ClientSession,
+    backend: httpx2.Client,
+    site_headers: dict[str, str],
+    token: str,
+    student_id: str,
+    group_id: str,
+) -> None:
+    suffix = uuid4().hex
+    workspace_ids = []
+    settings_path = None
+    status_id = None
+
+    def site(method: str, path: str, **kwargs):
+        response = backend.request(method, path, headers=site_headers, **kwargs)
+        require(
+            response.status_code == 200,
+            "Обычный API календаря должен ответить HTTP 200",
+        )
+        return response.json()
+
+    async def call(tool: str, **arguments):
+        result = await client.call_tool(tool, arguments)
+        require(
+            not result.is_error and result.structured_content is not None,
+            f"{tool} вернул ошибку",
+        )
+        return result.structured_content
+
+    async def reject(tool: str, detail: str, **arguments) -> None:
+        check_tool_error(await client.call_tool(tool, arguments), detail, token, tool)
+
+    async def list_events(workspace_id: str, range_start: str, range_end: str):
+        events = (
+            await call(
+                "list_calendar_events",
+                workspace_id=workspace_id,
+                range_start=range_start,
+                range_end=range_end,
+            )
+        )["result"]
+        require(
+            events
+            == site(
+                "GET",
+                f"/calendar-workspaces/{workspace_id}/events",
+                params={"from": range_start, "to": range_end},
+            ),
+            "Выдача занятий MCP отличается от обычного API",
+        )
+        return events
+
+    async def create_event(workspace_id: str, starts_at: str, ends_at: str, **details):
+        return await call(
+            "create_calendar_event",
+            workspace_id=workspace_id,
+            payload={
+                "student_id": student_id,
+                "starts_at": starts_at,
+                "ends_at": ends_at,
+                **details,
+            },
+        )
+
+    try:
+        for label in ("A", "B"):
+            workspace = site(
+                "POST",
+                "/calendar-workspaces",
+                json={"name": f"Smoke 019 {suffix} {label}"},
+            )
+            workspace_ids.append(workspace["id"])
+        workspaces = (await call("list_calendar_workspaces"))["result"]
+        require(
+            workspaces == site("GET", "/calendar-workspaces")
+            and workspaces[0]["is_main"]
+            and set(workspace_ids) <= {workspace["id"] for workspace in workspaces},
+            "Справочник MCP отличается от обычного API или не содержит временные воркспейсы",
+        )
+        source, target = workspace_ids
+
+        settings = site("GET", "/user-settings/calendar-statuses")
+        status_name = f"Smoke 019 {suffix}"
+        settings_path = f"/user-settings/{settings['id']}/calendar-statuses"
+        result = site(
+            "POST",
+            settings_path,
+            json={"name": status_name, "color": settings["palette"][0]["code"]},
+        )
+        status_id = next(status["id"] for status in result["statuses"] if status["name"] == status_name)
+        require(
+            (await call("list_calendar_statuses"))["result"] == result["statuses"],
+            "Справочник MCP не сохранил порядок настроек и новый статус",
+        )
+
+        start, end = "2032-01-03T00:00:00+03:00", "2032-01-04T00:00:00+03:00"
+        comment = "Строка 1\nСтрока 2"
+        initial = await create_event(
+            source,
+            "2032-01-02T23:30:00+03:00",
+            "2032-01-03T00:30:00+03:00",
+            status_id=status_id,
+            comment=comment,
+        )
+        event_id = initial["id"]
+        await create_event(source, "2032-01-02T00:00:00+03:00", start)
+        await create_event(source, end, "2032-01-04T01:00:00+03:00")
+        require(
+            initial
+            == {
+                "id": event_id,
+                "workspace_id": source,
+                "student_id": student_id,
+                "group_id": None,
+                "starts_at": "2032-01-02T20:30:00Z",
+                "ends_at": "2032-01-02T21:30:00Z",
+                "status_id": status_id,
+                "comment": comment,
+            }
+            and await call("get_calendar_event", event_id=event_id) == initial
+            and await list_events(source, start, end) == [initial],
+            "Неверная карточка после создания или нарушены границы полуинтервала",
+        )
+        print(
+            "Календарь 019, приёмка 1 → полночь, UTC, статус, комментарий и точные границы выдачи",
+            flush=True,
+        )
+
+        async def update(**payload):
+            return await call("update_calendar_event", event_id=event_id, payload=payload)
+
+        moved = initial | {
+            "workspace_id": target,
+            "student_id": None,
+            "group_id": group_id,
+            "starts_at": "2032-01-03T09:00:00Z",
+            "ends_at": "2032-01-03T10:30:00Z",
+        }
+        require(
+            await update(
+                workspace_id=target,
+                group_id=group_id,
+                starts_at="2032-01-03T12:00:00+03:00",
+                ends_at="2032-01-03T13:30:00+03:00",
+            )
+            == moved
+            and await call("get_calendar_event", event_id=event_id) == moved
+            and await list_events(source, start, end) == []
+            and await list_events(target, start, end) == [moved],
+            "Перенос не сохранил UUID, пропущенные поля или прежний воркспейс содержит занятие",
+        )
+        print(
+            "Календарь 019, приёмка 2 → атомарный перенос с заменой ученика группой",
+            flush=True,
+        )
+
+        long_comment = "я" * 2046 + "🎓"
+        require(
+            await update(comment=long_comment) == moved | {"comment": long_comment},
+            "Потерян длинный комментарий",
+        )
+        without_status = moved | {"status_id": None, "comment": long_comment}
+        require(
+            await update(status_id=None) == without_status,
+            "Снятие статуса изменило комментарий",
+        )
+        cleared = without_status | {"comment": None}
+        require(await update(comment="") == cleared, "Пустая строка не очистила комментарий")
+        student_event = cleared | {"student_id": student_id, "group_id": None}
+        require(
+            await update(student_id=student_id, comment=comment) == student_event | {"comment": comment}
+            and await update(comment=None) == student_event,
+            "Обратная смена участника или очистка через null не записалась",
+        )
+
+        for fields, detail in (
+            ({"status_id": str(uuid4())}, "несуществующий статус"),
+            (
+                {"student_id": student_id, "group_id": group_id},
+                "Укажите ученика или группу",
+            ),
+            ({"comment": long_comment + "я"}, "2047"),
+            ({"ends_at": "2032-01-05T11:00:00Z"}, "24 часов"),
+            ({"starts_at": "2032-01-03T09:00:00"}, "часовым поясом"),
+        ):
+            await reject(
+                "update_calendar_event",
+                detail,
+                event_id=event_id,
+                payload={"workspace_id": source, **fields},
+            )
+            require(
+                await call("get_calendar_event", event_id=event_id) == student_event
+                and await list_events(target, start, end) == [student_event]
+                and await list_events(source, start, end) == [],
+                "Отклонённая правка частично записала данные",
+            )
+        for range_start, range_end, detail in (
+            (start, "2032-03-04T00:00:00+03:00", "42 суток"),
+            ("2032-01-03T00:00:00", end, "часовым поясом"),
+        ):
+            await reject(
+                "list_calendar_events",
+                detail,
+                workspace_id=target,
+                range_start=range_start,
+                range_end=range_end,
+            )
+        print("Календарь 019, приёмка 3 → очистка, лимиты и атомарные отказы", flush=True)
+
+        require(
+            await call("delete_calendar_event", event_id=event_id) == {"status": "ok"},
+            "Нет подтверждения удаления",
+        )
+        require(
+            await list_events(target, start, end) == [],
+            "Удалённое занятие осталось в расписании",
+        )
+        await reject("get_calendar_event", "Занятие не найдено", event_id=event_id)
+        print(
+            "Календарь 019, приёмка 4 → мягкое удаление подтвердили MCP и обычный API",
+            flush=True,
+        )
+    finally:
+        deleted = [
+            backend.delete(f"/calendar-workspaces/{workspace_id}", headers=site_headers)
+            for workspace_id in workspace_ids
+        ]
+        if settings_path is not None and status_id is not None:
+            deleted.append(
+                backend.post(
+                    f"{settings_path}/remove",
+                    headers=site_headers,
+                    json={"id": status_id},
+                )
+            )
+        require(
+            all(response.status_code == 200 for response in deleted),
+            "Не удалось убрать данные smoke календаря",
+        )
 
 
 def teacher_session(http: httpx2.Client) -> str:

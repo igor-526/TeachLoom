@@ -1,13 +1,19 @@
 from collections.abc import Awaitable, Callable
-from typing import Concatenate
+from typing import Annotated, Concatenate
 from uuid import UUID
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
+from pydantic import Field
 
 from core.exceptions import IntegrationError
 from core.schemas.api import (
+    CalendarEventCard,
+    CalendarEventCreate,
+    CalendarEventUpdate,
+    CalendarStatus,
+    CalendarWorkspaceCard,
     DeleteResponse,
     StudentCard,
     StudentCreate,
@@ -20,7 +26,7 @@ from core.schemas.api import (
     StudentUpdate,
     WhoamiResponse,
 )
-from core.services import StudentGroupService, StudentService, WhoamiService
+from core.services import CalendarService, StudentGroupService, StudentService, WhoamiService
 from utils.integration_token import current_token
 
 
@@ -150,3 +156,69 @@ def register_student_group_tools(server: MCPServer, service: StudentGroupService
     )
     async def remove_student_group_member(group_id: UUID, student_id: UUID) -> StudentGroupDetail:
         return await _call(service.remove_student_group_member, group_id, student_id)
+
+
+def register_calendar_tools(server: MCPServer, service: CalendarService) -> None:
+    @server.tool(
+        description="List active calendar workspaces with their UUIDs, with the main workspace first.",
+        annotations=ToolAnnotations(read_only_hint=True),
+    )
+    async def list_calendar_workspaces() -> list[CalendarWorkspaceCard]:
+        return await _call(service.list_calendar_workspaces)
+
+    @server.tool(
+        description="List lesson statuses in the teacher's configured order. Use their UUIDs to assign a status.",
+        annotations=ToolAnnotations(read_only_hint=True),
+    )
+    async def list_calendar_statuses() -> list[CalendarStatus]:
+        return await _call(service.list_calendar_statuses)
+
+    @server.tool(
+        description=(
+            "List lessons overlapping the half-open interval [range_start, range_end) in one workspace. "
+            "The interval must be positive and at most 42 days. Lesson times are returned in UTC."
+        ),
+        annotations=ToolAnnotations(read_only_hint=True),
+    )
+    async def list_calendar_events(
+        workspace_id: UUID,
+        range_start: Annotated[str, Field(description="Inclusive start in ISO 8601 with a time zone offset")],
+        range_end: Annotated[str, Field(description="Exclusive end in ISO 8601 with a time zone offset")],
+    ) -> list[CalendarEventCard]:
+        return await _call(service.list_calendar_events, workspace_id, range_start, range_end)
+
+    @server.tool(
+        description="Get one active lesson by UUID, including its participant, status, comment and UTC times.",
+        annotations=ToolAnnotations(read_only_hint=True),
+    )
+    async def get_calendar_event(event_id: UUID) -> CalendarEventCard:
+        return await _call(service.get_calendar_event, event_id)
+
+    @server.tool(
+        description=(
+            "Create a lesson for one active student or one active group and return the new card. "
+            "Choose UUIDs via list_calendar_workspaces, list_students, list_student_groups "
+            "and list_calendar_statuses. "
+            "Provide exactly one participant UUID. Duration must be positive and at most 24 hours."
+        ),
+    )
+    async def create_calendar_event(workspace_id: UUID, payload: CalendarEventCreate) -> CalendarEventCard:
+        return await _call(service.create_calendar_event, workspace_id, payload)
+
+    @server.tool(
+        description=(
+            "Update one lesson by UUID in a single operation. Omit fields to keep them. "
+            "Specify one active student or group UUID to replace the participant. "
+            "Pass null to clear the status or null or an empty string to clear the comment. "
+            "Workspace and time values cannot be null. The resulting duration must be positive and at most 24 hours."
+        ),
+    )
+    async def update_calendar_event(event_id: UUID, payload: CalendarEventUpdate) -> CalendarEventCard:
+        return await _call(service.update_calendar_event, event_id, payload)
+
+    @server.tool(
+        description="Soft-delete a lesson by UUID. Call only on an explicit user request.",
+        annotations=ToolAnnotations(destructive_hint=True),
+    )
+    async def delete_calendar_event(event_id: UUID) -> DeleteResponse:
+        return await _call(service.delete_calendar_event, event_id)

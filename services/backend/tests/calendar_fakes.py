@@ -109,6 +109,21 @@ class FakeCalendarEventRepository:
     def __init__(self, store: CalendarStore) -> None:
         self.store = store
 
+    async def get_active(self, event_id: UUID) -> CalendarEvent | None:
+        self.store.calls.append("events.get_active")
+        event = self.store.events.get(event_id)
+        return None if event is None or event.is_deleted else event
+
+    async def update_fields_active(self, event: CalendarEvent, fields: set[str]) -> CalendarEvent | None:
+        self.store.calls.append("events.update_fields_active")
+        current = self.store.events.get(event.id)
+        if current is None or current.is_deleted:
+            return None
+        updated = current.model_copy(update={**event.model_dump(include=fields), "updated_at": datetime.now(UTC)})
+        self.store.events[event.id] = updated
+        self.store.check()
+        return updated
+
     async def list_active_in_range(
         self, workspace_id: UUID, range_start: datetime, range_end: datetime
     ) -> list[CalendarEvent]:

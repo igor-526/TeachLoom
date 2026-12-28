@@ -12,6 +12,14 @@ from .base_repository_protocol import BaseRepositoryProtocol
 class CalendarEventRepositoryProtocol(BaseRepositoryProtocol[CalendarEvent], Protocol):
     """Протокол репозитория занятий; базовые get_by_id/get_all возвращают и мягко удалённые."""
 
+    async def get_active(self, event_id: UUID) -> CalendarEvent | None:
+        """Возвращает только активное занятие по UUID."""
+        ...
+
+    async def update_fields_active(self, event: CalendarEvent, fields: set[str]) -> CalendarEvent | None:
+        """Записывает выбранные поля карточки, только если занятие всё ещё активно."""
+        ...
+
     async def list_active_in_range(
         self, workspace_id: UUID, range_start: datetime, range_end: datetime
     ) -> list[CalendarEvent]:

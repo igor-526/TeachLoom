@@ -22,6 +22,30 @@ GROUP = {"id": GROUP_ID, "name": "Group One", "comment": "Group note"}
 GROUP_DETAIL = {**GROUP, "student_ids": [STUDENT_ID]}
 TREE = [{"group_id": None, "name": "Без группы", "students": [STUDENT]}]
 DELETED = {"status": "ok"}
+WORKSPACE_ID = "7ad69c8c-695a-43c7-b4cf-47b33ddd48e4"
+STATUS_ID = "a005b130-a293-43ec-8d26-07c07b89c98c"
+EVENT_ID = "bf99dd4c-54fb-4992-9521-95e5e4ad8650"
+WORKSPACE_PATH = f"/calendar-workspaces/{WORKSPACE_ID}/events"
+EVENT_PATH = f"/calendar-events/{EVENT_ID}"
+WORKSPACE = {"id": WORKSPACE_ID, "name": "Main", "is_main": True}
+STATUS = {"id": STATUS_ID, "name": "Done", "color": "green"}
+EVENT = {
+    "id": EVENT_ID,
+    "workspace_id": WORKSPACE_ID,
+    "student_id": STUDENT_ID,
+    "group_id": None,
+    "starts_at": "2027-01-01T20:30:00Z",
+    "ends_at": "2027-01-01T21:30:00Z",
+    "status_id": STATUS_ID,
+    "comment": "One\nTwo",
+}
+EVENT_CREATE = {
+    "student_id": STUDENT_ID,
+    "starts_at": "2027-01-01T23:30:00+03:00",
+    "ends_at": "2027-01-02T00:30:00+03:00",
+    "status_id": STATUS_ID,
+    "comment": "One\nTwo",
+}
 
 
 def rpc(client, method, *, params=None, url="/mcp", token=None, extra_headers=None):
@@ -139,6 +163,58 @@ def test_backend_detail_is_a_tool_error_and_masks_secret(client_factory, caplog)
 @pytest.mark.parametrize(
     ("name", "arguments", "method", "path", "body", "response"),
     [
+        ("list_calendar_workspaces", {}, "GET", "/calendar-workspaces", None, [WORKSPACE]),
+        ("list_calendar_statuses", {}, "GET", "/calendar-statuses", None, [STATUS]),
+        (
+            "list_calendar_events",
+            {"workspace_id": WORKSPACE_ID, "range_start": EVENT_CREATE["starts_at"], "range_end": EVENT["ends_at"]},
+            "GET",
+            WORKSPACE_PATH,
+            None,
+            [EVENT],
+        ),
+        ("get_calendar_event", {"event_id": EVENT_ID}, "GET", EVENT_PATH, None, EVENT),
+        (
+            "create_calendar_event",
+            {"workspace_id": WORKSPACE_ID, "payload": EVENT_CREATE},
+            "POST",
+            WORKSPACE_PATH,
+            EVENT_CREATE,
+            EVENT,
+        ),
+        (
+            "update_calendar_event",
+            {"event_id": EVENT_ID, "payload": {"group_id": GROUP_ID}},
+            "POST",
+            EVENT_PATH,
+            {"group_id": GROUP_ID},
+            {**EVENT, "student_id": None, "group_id": GROUP_ID},
+        ),
+        (
+            "update_calendar_event",
+            {"event_id": EVENT_ID, "payload": {"status_id": None}},
+            "POST",
+            EVENT_PATH,
+            {"status_id": None},
+            {**EVENT, "status_id": None},
+        ),
+        (
+            "update_calendar_event",
+            {"event_id": EVENT_ID, "payload": {"comment": None}},
+            "POST",
+            EVENT_PATH,
+            {"comment": None},
+            {**EVENT, "comment": None},
+        ),
+        (
+            "update_calendar_event",
+            {"event_id": EVENT_ID, "payload": {"comment": ""}},
+            "POST",
+            EVENT_PATH,
+            {"comment": ""},
+            {**EVENT, "comment": None},
+        ),
+        ("delete_calendar_event", {"event_id": EVENT_ID}, "DELETE", EVENT_PATH, None, DELETED),
         ("list_students", {"search": "ёж А"}, "GET", "/students", None, [STUDENT]),
         ("get_students_tree", {}, "GET", "/students/tree", None, TREE),
         ("get_student", {"student_id": STUDENT_ID}, "GET", f"/students/{STUDENT_ID}", None, STUDENT_DETAIL),
@@ -212,14 +288,18 @@ def test_backend_detail_is_a_tool_error_and_masks_secret(client_factory, caplog)
         ),
     ],
 )
-def test_student_tools_use_exact_integration_requests(client_factory, name, arguments, method, path, body, response):
+def test_tools_use_exact_integration_requests(client_factory, name, arguments, method, path, body, response):
     calls = []
 
     def backend(request):
         calls.append(request)
         assert request.method == method
         assert request.url.path == f"/api/integrations{path}"
-        assert dict(request.url.params) == ({"search": arguments["search"]} if "search" in arguments else {})
+        if name == "list_calendar_events":
+            expected_params = {"from": arguments["range_start"], "to": arguments["range_end"]}
+        else:
+            expected_params = {"search": arguments["search"]} if "search" in arguments else {}
+        assert dict(request.url.params) == expected_params
         assert request.headers["X-Integration-Token"] == TOKEN
         assert (json.loads(request.content) if request.content else None) == body
         return httpx2.Response(200, json=response)
@@ -231,17 +311,23 @@ def test_student_tools_use_exact_integration_requests(client_factory, name, argu
     assert result["structuredContent"] == ({"result": response} if isinstance(response, list) else response)
 
 
-def test_student_tool_annotations(client_factory):
+def test_tool_annotations(client_factory):
     read_only = {
         "whoami",
+        "list_calendar_workspaces",
+        "list_calendar_statuses",
+        "list_calendar_events",
+        "get_calendar_event",
         "list_students",
         "get_students_tree",
         "get_student",
         "list_student_groups",
         "get_student_group",
     }
-    destructive = {"delete_student", "delete_student_group", "remove_student_group_member"}
+    destructive = {"delete_student", "delete_student_group", "remove_student_group_member", "delete_calendar_event"}
     writes = {
+        "create_calendar_event",
+        "update_calendar_event",
         "create_student",
         "update_student",
         "create_student_group",
@@ -283,7 +369,14 @@ def test_update_student_rejects_invalid_arguments(client_factory, arguments, cap
 
 
 @pytest.mark.parametrize("status", [400, 401, 404, 500, None])
-def test_update_student_returns_safe_errors_without_retry(client_factory, caplog, status):
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("update_student", {"student_id": STUDENT_ID, "payload": {"first_name": "Anna"}}),
+        ("update_calendar_event", {"event_id": EVENT_ID, "payload": {"comment": "New comment"}}),
+    ],
+)
+def test_update_returns_safe_errors_without_retry(client_factory, caplog, status, tool, arguments):
     calls = []
 
     def backend(request):
@@ -297,10 +390,7 @@ def test_update_student_returns_safe_errors_without_retry(client_factory, caplog
         result = rpc(
             client,
             "tools/call",
-            params={
-                "name": "update_student",
-                "arguments": {"student_id": STUDENT_ID, "payload": {"first_name": "Anna"}},
-            },
+            params={"name": tool, "arguments": arguments},
             token=TOKEN,
         ).json()["result"]
     assert calls == ["POST"]

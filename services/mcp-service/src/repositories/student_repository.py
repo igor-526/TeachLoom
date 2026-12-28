@@ -24,7 +24,7 @@ class StudentRepository(IntegrationClient):
             "students",
             token,
             _STUDENT_CARDS.validate_json,
-            search=search,
+            params={"search": search} if search is not None else None,
         )
 
     async def get_students_tree(self, token: str, search: str | None) -> list[StudentTreeSection]:
@@ -33,7 +33,7 @@ class StudentRepository(IntegrationClient):
             "students/tree",
             token,
             _TREE_SECTIONS.validate_json,
-            search=search,
+            params={"search": search} if search is not None else None,
         )
 
     async def get_student(self, token: str, student_id: UUID) -> StudentDetail:
