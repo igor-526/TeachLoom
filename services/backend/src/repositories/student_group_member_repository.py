@@ -95,5 +95,8 @@ class StudentGroupMemberRepository(AbstractRepository[StudentGroupMember]):
     async def soft_delete_for_student(self, student_id: UUID) -> None:
         await self._soft_delete_where(self.table.c.student_id == student_id)
 
+    async def soft_delete_pair(self, group_id: UUID, student_id: UUID) -> None:
+        await self._soft_delete_where(self.table.c.group_id == group_id, self.table.c.student_id == student_id)
+
     async def soft_delete_for_group(self, group_id: UUID) -> None:
         await self._soft_delete_where(self.table.c.group_id == group_id)

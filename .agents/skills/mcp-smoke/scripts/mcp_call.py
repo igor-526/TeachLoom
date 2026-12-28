@@ -5,9 +5,11 @@ import asyncio
 import logging
 import os
 import subprocess
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from getpass import getpass
 from urllib.parse import quote
+from uuid import uuid4
 
 import httpx2
 from mcp import ClientSession
@@ -16,6 +18,22 @@ from mcp_types import TextContent
 
 TOKEN_RESOURCE = "/auth/integration-token"
 ME = "/api/integrations/me"
+READ_TOOLS = {
+    "whoami",
+    "list_students",
+    "get_students_tree",
+    "get_student",
+    "list_student_groups",
+    "get_student_group",
+}
+DELETE_TOOLS = {"delete_student", "delete_student_group", "remove_student_group_member"}
+OTHER_WRITE_TOOLS = {
+    "create_student",
+    "update_student",
+    "create_student_group",
+    "update_student_group",
+    "add_student_group_member",
+}
 
 
 class SmokeError(Exception):
@@ -27,7 +45,8 @@ def require(condition: bool, message: str) -> None:
         raise SmokeError(message)
 
 
-async def check_mcp(base_url: str, token: str, *, in_url: bool, expected_error: str = "") -> None:
+@asynccontextmanager
+async def mcp_connection(base_url: str, token: str, *, in_url: bool = False):
     endpoint = f"/t/{quote(token, safe='')}/mcp" if in_url else "/mcp"
     headers = {} if in_url else {"Authorization": f"Bearer {token}"}
     async with (
@@ -40,6 +59,20 @@ async def check_mcp(base_url: str, token: str, *, in_url: bool, expected_error: 
             initialized.server_info.name == "TeachLoom",
             "initialize вернул другое имя сервера",
         )
+        yield client
+
+
+def check_tool_error(result, detail: str, token: str, name: str) -> None:
+    texts = [content.text for content in result.content if isinstance(content, TextContent)]
+    require(
+        result.is_error and any(detail in text for text in texts),
+        f"{name} должен вернуть ошибку с detail backend",
+    )
+    require(all(token not in text for text in texts), f"{name} раскрыл токен в ошибке")
+
+
+async def check_mcp(base_url: str, token: str, *, in_url: bool, expected_error: str = "") -> None:
+    async with mcp_connection(base_url, token, in_url=in_url) as client:
         tool = next(
             (item for item in (await client.list_tools()).tools if item.name == "whoami"),
             None,
@@ -56,17 +89,215 @@ async def check_mcp(base_url: str, token: str, *, in_url: bool, expected_error: 
         )
         result = await client.call_tool("whoami")
         if expected_error:
-            require(
-                result.is_error
-                and any(
-                    isinstance(content, TextContent) and expected_error in content.text for content in result.content
-                ),
-                "whoami должен вернуть ошибку с detail backend",
-            )
+            check_tool_error(result, expected_error, token, "whoami")
         else:
             require(
                 not result.is_error and result.structured_content == {"role": "teacher"},
                 "whoami не подтвердил роль преподавателя",
+            )
+
+
+async def check_students(
+    mcp_url: str,
+    token: str,
+    wrong_token: str,
+    unauthorized_detail: str,
+    backend: httpx2.Client,
+    site_headers: dict[str, str],
+) -> None:
+    suffix = uuid4().hex
+    surname = f"Smoke-{suffix}"
+    group_prefix = f"Smoke 018 {suffix}"
+    first_group_name, second_group_name = f"{group_prefix} A", f"{group_prefix} B"
+    student_paths = set()
+    group_paths = set()
+
+    def site(path: str, *, search: str | None = None, status: int = 200):
+        response = backend.get(path, headers=site_headers, params={"search": search} if search is not None else None)
+        require(response.status_code == status, f"Обычный API должен ответить HTTP {status}")
+        return response.json()
+
+    async with mcp_connection(mcp_url, token) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        require(
+            tools.keys() == READ_TOOLS | DELETE_TOOLS | OTHER_WRITE_TOOLS, "Список tools/list отличается от инструкции"
+        )
+        for name, tool in tools.items():
+            require(bool(tool.description and tool.description.isascii()), f"Нет английского описания у {name}")
+            annotations = tool.annotations
+            if name in READ_TOOLS:
+                require(bool(annotations and annotations.read_only_hint), f"Нет readOnlyHint у {name}")
+            if name in DELETE_TOOLS:
+                require(
+                    bool(annotations and annotations.destructive_hint and "explicit user request" in tool.description),
+                    f"Нет destructiveHint или требования явной просьбы у {name}",
+                )
+
+        async def call(tool: str, **arguments):
+            result = await client.call_tool(tool, arguments)
+            require(not result.is_error and result.structured_content is not None, f"{tool} вернул ошибку")
+            return result.structured_content
+
+        async def reject(tool: str, detail: str, **arguments) -> None:
+            check_tool_error(await client.call_tool(tool, arguments), detail, token, tool)
+
+        try:
+            first = await call(
+                "create_student",
+                payload={"first_name": "Анна", "last_name": surname, "middle_name": "Ильинична", "comment": "Smoke A"},
+            )
+            s1 = first["id"]
+            first_path = f"/students/{s1}"
+            student_paths.add(first_path)
+            second = await call(
+                "create_student", payload={"first_name": "Вера", "last_name": surname, "comment": "Smoke B"}
+            )
+            s2 = second["id"]
+            second_path = f"/students/{s2}"
+            student_paths.add(second_path)
+            g1 = (await call("create_student_group", payload={"name": first_group_name}))["id"]
+            group1_path = f"/student-groups/{g1}"
+            group_paths.add(group1_path)
+            g2 = (await call("create_student_group", payload={"name": second_group_name, "comment": "Smoke group B"}))[
+                "id"
+            ]
+            group2_path = f"/student-groups/{g2}"
+            group_paths.add(group2_path)
+
+            matches = (await call("list_students", search=surname))["result"]
+            require(
+                s1 != s2
+                and len(matches) == 2
+                and {card["id"] for card in matches} == {s1, s2}
+                and {card["comment"] for card in matches} == {"Smoke A", "Smoke B"},
+                "Поиск учеников не вернул двух разных однофамильцев",
+            )
+            groups = (await call("list_student_groups", search=group_prefix.lower()))["result"]
+            require(
+                len(groups) == 2 and {card["id"] for card in groups} == {g1, g2}, "Поиск групп вернул другой состав"
+            )
+            for group_id in (g1, g2):
+                added = await call("add_student_group_member", group_id=group_id, student_id=s1)
+                require(added["student_ids"] == [s1], "Участник не добавлен")
+            await call("update_student", student_id=s1, payload={"first_name": "Алина"})
+            changed = await call("get_student", student_id=s1)
+            require(
+                changed == site(first_path)
+                and {key: value for key, value in changed.items() if key != "group_ids"}
+                == {key: value for key, value in (first | {"first_name": "Алина"}).items() if key != "group_ids"}
+                and set(changed["group_ids"]) == {g1, g2}
+                and site(second_path) == second
+                and all(site(path)["student_ids"] == [s1] for path in group_paths),
+                "Обычный API показал потерю полей, одной из связей или изменение второго ученика",
+            )
+            print("Приёмка 1 → два однофамильца и две группы, точечная правка сохраняет поля и обе связи", flush=True)
+
+            await call("update_student", student_id=s1, payload={"group_ids": []})
+            require(
+                site(first_path)["group_ids"] == [] and all(site(path)["student_ids"] == [] for path in group_paths),
+                "Пустой список групп не очистил обе стороны",
+            )
+            await call("update_student", student_id=s1, payload={"group_ids": [g1, g2]})
+            require(
+                set(site(first_path)["group_ids"]) == {g1, g2}
+                and all(site(path)["student_ids"] == [s1] for path in group_paths),
+                "Замена групп ученика не записалась с обеих сторон",
+            )
+            await call("update_student_group", group_id=g2, payload={"student_ids": [s2]})
+            require(
+                site(group2_path)["student_ids"] == [s2]
+                and site(first_path)["group_ids"] == [g1]
+                and site(second_path)["group_ids"] == [g2],
+                "Замена участников группы не записалась с обеих сторон",
+            )
+            await call("update_student_group", group_id=g2, payload={"student_ids": []})
+            require(
+                site(group2_path)["student_ids"] == [] and site(second_path)["group_ids"] == [],
+                "Пустой состав группы не очистил обе стороны",
+            )
+            await call("update_student_group", group_id=g2, payload={"student_ids": [s1]})
+            await call("remove_student_group_member", group_id=g1, student_id=s1)
+            renamed = await call("update_student_group", group_id=g2, payload={"name": f"{second_group_name} новая"})
+            require(
+                site(first_path)["group_ids"] == [g2]
+                and site(group1_path)["student_ids"] == []
+                and renamed == site(group2_path) == await call("get_student_group", group_id=g2)
+                and renamed["name"] == f"{second_group_name} новая"
+                and renamed["student_ids"] == [s1]
+                and renamed["comment"] == "Smoke group B",
+                "Точечное исключение или переименование изменило посторонние данные",
+            )
+
+            require(
+                await call("delete_student_group", group_id=g2) == {"status": "ok"}, "Удаление группы не подтверждено"
+            )
+            site(group2_path, status=404)
+            tree = (await call("get_students_tree", search=surname))["result"]
+            require(tree == site("/students/tree", search=surname), "Дерево MCP отличается от обычного API")
+            ungrouped = [section for section in tree if section["group_id"] is None]
+            require(
+                len(ungrouped) == 1
+                and ungrouped[0]["name"] == "Без группы"
+                and {card["id"] for card in ungrouped[0]["students"]} == {s1, s2},
+                "После удаления группы ученик не появился в «Без группы»",
+            )
+
+            await call("add_student_group_member", group_id=g1, student_id=s1)
+            before = site(first_path)
+            group_before = site(group1_path)
+            await reject(
+                "update_student",
+                "Указаны несуществующие группы",
+                student_id=s1,
+                payload={"first_name": "Другое имя", "group_ids": [g1, g2]},
+            )
+            await reject(
+                "create_student_group", "Группа с таким наименованием уже есть", payload={"name": first_group_name}
+            )
+            await reject("update_student_group", "зарезервировано", group_id=g1, payload={"name": "Без группы"})
+            async with mcp_connection(mcp_url, wrong_token) as unauthorized:
+                result = await unauthorized.call_tool(
+                    "update_student", {"student_id": s1, "payload": {"first_name": "Другое имя"}}
+                )
+                check_tool_error(result, unauthorized_detail, wrong_token, "update_student")
+            require(
+                site(first_path) == before
+                and site(group1_path) == group_before
+                and [card["id"] for card in (await call("list_student_groups", search=group_prefix))["result"]]
+                == [g1],
+                "Отклонённый вызов частично записал данные",
+            )
+
+            require(
+                await call("delete_student", student_id=s1) == {"status": "ok"}, "Удаление ученика не подтверждено"
+            )
+            site(first_path, status=404)
+            require(
+                all(card["id"] != s1 for card in site("/students"))
+                and all(
+                    card["id"] != s1
+                    for section in site("/students/tree", search=surname)
+                    for card in section["students"]
+                )
+                and site(group1_path)["student_ids"] == []
+                and site(second_path) == second,
+                "Мягкое удаление оставило ученика в активных данных или изменило второго ученика",
+            )
+            require(
+                (await client.call_tool("get_student", {"student_id": s1})).is_error,
+                "MCP вернул удалённую карточку",
+            )
+            print(
+                "Приёмка 2 → двусторонняя замена и очистка, точечное исключение, «Без группы» и мягкое удаление",
+                flush=True,
+            )
+            print(
+                "Приёмка 3 → удалённый UUID, конфликт, псевдогруппа и неверный токен отклонены без записи", flush=True
+            )
+        finally:
+            deleted = [backend.delete(path, headers=site_headers) for path in sorted(group_paths | student_paths)]
+            require(
+                all(response.status_code in {200, 404} for response in deleted), "Не удалось удалить тестовые карточки"
             )
 
 
@@ -179,6 +410,7 @@ async def lifecycle(api_url: str, mcp_url: str) -> None:
                 "initialize, tools/list, whoami → Bearer и URL прошли, неверный токен отклонён",
                 flush=True,
             )
+            await check_students(mcp_url, first, wrong_token, detail, backend, site_headers)
 
             second = issue()
             require(
@@ -209,7 +441,8 @@ async def lifecycle(api_url: str, mcp_url: str) -> None:
             await check_mcp(mcp_url, second, in_url=in_url, expected_error=detail)
         print("Отзыв → backend и MCP отклонили токен", flush=True)
 
-    check_logs(since, [*secrets, wrong_token, cookie] if cookie else [*secrets, wrong_token])
+    cookie_values = [item.partition("=")[2] for item in cookie.split("; ")] if cookie else []
+    check_logs(since, [*secrets, wrong_token, *cookie_values])
     print(
         "В логах обоих контейнеров нет использованных токенов, путь MCP замаскирован",
         flush=True,

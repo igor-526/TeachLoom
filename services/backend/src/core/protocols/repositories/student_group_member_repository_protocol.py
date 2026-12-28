@@ -43,6 +43,10 @@ class StudentGroupMemberRepositoryProtocol(BaseRepositoryProtocol[StudentGroupMe
         """Мягко удаляет все не удалённые связи ученика."""
         ...
 
+    async def soft_delete_pair(self, group_id: UUID, student_id: UUID) -> None:
+        """Мягко удаляет активную связь указанного ученика с указанной группой."""
+        ...
+
     async def soft_delete_for_group(self, group_id: UUID) -> None:
         """Мягко удаляет все не удалённые связи группы."""
         ...

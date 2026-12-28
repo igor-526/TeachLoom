@@ -190,3 +190,16 @@ async def test_member_soft_delete_for_owner(owner: str) -> None:
     )
     assert params[f"{owner}_1"] == owner_id and params["is_deleted"] is True and params["deleted_at"] is not None
     session.flush.assert_awaited()
+
+
+async def test_member_soft_delete_pair() -> None:
+    group_id, student_id = uuid4(), uuid4()
+    session = _make_session()
+    await StudentGroupMemberRepository(session).soft_delete_pair(group_id, student_id)
+    [(sql, params)] = _updates(session)
+    assert sql.endswith(
+        "WHERE student_group_members.group_id = %(group_id_1)s::UUID "
+        "AND student_group_members.student_id = %(student_id_1)s::UUID AND student_group_members.is_deleted = false"
+    )
+    assert params["group_id_1"] == group_id and params["student_id_1"] == student_id
+    assert params["is_deleted"] is True and params["deleted_at"] is not None

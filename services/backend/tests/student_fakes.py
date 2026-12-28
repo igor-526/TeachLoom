@@ -185,6 +185,12 @@ class FakeStudentGroupMemberRepository:
         member = StudentGroupMember(student_id=student_id, group_id=group_id)
         self.store.members[member.id] = member
 
+    async def create(self, entity: StudentGroupMember) -> StudentGroupMember:
+        self.store.writes.append("members.create")
+        self.store.members[entity.id] = entity
+        self.store.check()
+        return entity
+
     async def replace_for_student(self, student_id: UUID, group_ids: Sequence[UUID]) -> None:
         self.store.writes.append("members.replace_for_student")
         current = {m.group_id for m in self.store.members.values() if m.student_id == student_id and not m.is_deleted}
@@ -208,6 +214,10 @@ class FakeStudentGroupMemberRepository:
     async def soft_delete_for_student(self, student_id: UUID) -> None:
         self.store.writes.append("members.soft_delete_for_student")
         self._soft_delete_where(student_id=student_id)
+
+    async def soft_delete_pair(self, group_id: UUID, student_id: UUID) -> None:
+        self.store.writes.append("members.soft_delete_pair")
+        self._soft_delete_where(group_id=group_id, student_id=student_id)
 
     async def soft_delete_for_group(self, group_id: UUID) -> None:
         self.store.writes.append("members.soft_delete_for_group")

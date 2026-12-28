@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from core.entities import Student, StudentGroup
+from core.entities import Student, StudentGroup, StudentGroupMember
 from core.exceptions import ClientError, NotFoundError
 from core.protocols.repositories import (
     StudentGroupMemberRepositoryProtocol,
@@ -13,10 +13,19 @@ from core.schemas.api import (
     StudentGroupCard,
     StudentGroupDeleteResponse,
     StudentGroupDetail,
+    StudentGroupUpdateRequest,
     StudentGroupWriteRequest,
 )
 
-from .student_service import UNGROUPED_NAME, ensure_unique_ids, fold_text, group_order_key, student_order_key
+from .student_service import (
+    MAX_SEARCH_LENGTH,
+    STUDENT_NOT_FOUND_DETAIL,
+    UNGROUPED_NAME,
+    ensure_unique_ids,
+    fold_text,
+    group_order_key,
+    student_order_key,
+)
 
 GROUP_NOT_FOUND_DETAIL = "Группа не найдена"
 
@@ -68,9 +77,12 @@ class StudentGroupService:
             raise ClientError("Указаны несуществующие ученики")
         return list(students.values())
 
-    async def list_groups(self) -> list[StudentGroupCard]:
+    async def list_groups(self, search: str | None = None) -> list[StudentGroupCard]:
+        if search is not None and len(search) > MAX_SEARCH_LENGTH:
+            raise ClientError(f"Строка поиска не должна превышать {MAX_SEARCH_LENGTH} символов")
+        term = fold_text(search or "").strip()
         groups = sorted(await self._groups.list_active(), key=group_order_key)
-        return [self._to_card(group) for group in groups]
+        return [self._to_card(group) for group in groups if term in fold_text(group.name)]
 
     async def get_group(self, group_id: UUID) -> StudentGroupDetail:
         group = await self._require_group(group_id)
@@ -95,13 +107,52 @@ class StudentGroupService:
         ensure_unique_ids(payload.student_ids, "student_ids")
         await self._members.lock()
         group = await self._require_group(group_id)
-        await self._ensure_name_free(changes.name, exclude=group_id)
-        students = await self._require_students(payload.student_ids)
-        updated = await self._groups.update(
-            group.model_copy(update={"name": changes.name, "comment": changes.comment})
-        )
-        await self._members.replace_for_group(group_id, payload.student_ids)
+        updated = group.model_copy(update={"name": changes.name, "comment": changes.comment})
+        return await self._save_group(updated, payload.student_ids, check_name=True, write_fields=True)
+
+    async def update_group_fields(self, group_id: UUID, payload: StudentGroupUpdateRequest) -> StudentGroupDetail:
+        await self._members.lock()
+        group = await self._require_group(group_id)
+        fields = payload.model_dump(exclude_unset=True, exclude={"student_ids"})
+        updated = StudentGroup.model_validate(group.model_dump() | fields)
+        check_name = "name" in fields
+        if check_name:
+            self._ensure_name_allowed(updated.name)
+        student_ids = None
+        if "student_ids" in payload.model_fields_set:
+            student_ids = payload.student_ids
+            ensure_unique_ids(student_ids, "student_ids")
+        return await self._save_group(updated, student_ids, check_name=check_name, write_fields=bool(fields))
+
+    async def _save_group(
+        self, group: StudentGroup, student_ids: list[UUID] | None, *, check_name: bool, write_fields: bool
+    ) -> StudentGroupDetail:
+        if check_name:
+            await self._ensure_name_free(group.name, exclude=group.id)
+        if student_ids is None:
+            students = await self._require_students(await self._members.list_student_ids(group.id))
+        else:
+            students = await self._require_students(student_ids)
+        updated = await self._groups.update(group) if write_fields else group
+        if student_ids is not None:
+            await self._members.replace_for_group(group.id, student_ids)
         return self._to_detail(updated, students)
+
+    async def set_member(self, group_id: UUID, student_id: UUID, *, included: bool) -> StudentGroupDetail:
+        await self._members.lock()
+        group = await self._require_group(group_id)
+        student = await self._students.get_active(student_id)
+        if student is None:
+            raise NotFoundError(STUDENT_NOT_FOUND_DETAIL)
+        student_ids = await self._members.list_student_ids(group_id)
+        students = await self._students.get_active_by_ids(student_ids)
+        if included and student_id not in students:
+            await self._members.create(StudentGroupMember(group_id=group_id, student_id=student_id))
+            students[student_id] = student
+        elif not included and student_id in students:
+            await self._members.soft_delete_pair(group_id, student_id)
+            del students[student_id]
+        return self._to_detail(group, list(students.values()))
 
     async def delete_group(self, group_id: UUID) -> StudentGroupDeleteResponse:
         await self._members.lock()

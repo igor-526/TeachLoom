@@ -43,6 +43,17 @@ class StudentGroupWriteRequest(BaseSchema):
     )
 
 
+class StudentGroupUpdateRequest(BaseSchema):
+    """Интеграционный запрос на изменение указанных полей группы; пропущенные поля сохраняются."""
+
+    name: str = Field(default="", description="Наименование после обрезки пробелов от 1 до 100 символов")
+    comment: str = Field(default="", description="Комментарий до 1000 символов; пустая строка очищает комментарий")
+    student_ids: list[UUID] = Field(
+        default_factory=list,
+        description="Замена состава: до 1000 уникальных UUID активных учеников; пустой массив снимает все связи",
+    )
+
+
 class StudentGroupDeleteResponse(BaseSchema):
     """Ответ об успешном мягком удалении группы; ученики группы не удаляются."""
 

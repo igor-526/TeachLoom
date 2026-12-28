@@ -50,6 +50,19 @@ class StudentWriteRequest(BaseSchema):
     )
 
 
+class StudentUpdateRequest(BaseSchema):
+    """Интеграционный запрос на изменение указанных полей и групп ученика; пропущенные поля сохраняются."""
+
+    last_name: str = Field(default="", description="Фамилия до 100 символов; пустая строка очищает фамилию")
+    first_name: str = Field(default="", description="Имя после обрезки пробелов от 1 до 100 символов")
+    middle_name: str = Field(default="", description="Отчество до 100 символов; пустая строка очищает отчество")
+    comment: str = Field(default="", description="Комментарий до 1000 символов; пустая строка очищает комментарий")
+    group_ids: list[UUID] = Field(
+        default_factory=list,
+        description="Замена групп ученика: до 1000 уникальных UUID активных групп; пустой массив снимает все связи",
+    )
+
+
 class StudentTreeSection(BaseSchema):
     """Секция дерева учеников: группа или псевдогруппа «Без группы» со своими учениками."""
 

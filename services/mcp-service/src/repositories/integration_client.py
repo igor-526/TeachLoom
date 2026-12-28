@@ -1,6 +1,8 @@
 import logging
+from collections.abc import Callable
 
 import httpx2
+from pydantic import BaseModel
 
 from core.exceptions import IntegrationError
 from utils.integration_token import redact
@@ -12,12 +14,38 @@ class IntegrationClient:
     def __init__(self, client: httpx2.AsyncClient) -> None:
         self._client = client
 
-    async def _send(self, method: str, endpoint: str, token: str) -> httpx2.Response:
+    async def _request[T](
+        self,
+        method: str,
+        endpoint: str,
+        token: str,
+        decode: Callable[[bytes], T],
+        *,
+        search: str | None = None,
+        payload: BaseModel | None = None,
+    ) -> T:
+        response = await self._send(method, endpoint, token, search=search, payload=payload)
+        try:
+            return decode(response.content)
+        except ValueError:
+            raise IntegrationError("Backend TeachLoom вернул неожиданный формат ответа") from None
+
+    async def _send(
+        self,
+        method: str,
+        endpoint: str,
+        token: str,
+        *,
+        search: str | None = None,
+        payload: BaseModel | None = None,
+    ) -> httpx2.Response:
         try:
             response = await self._client.request(
                 method,
                 f"/api/integrations/{endpoint}",
                 headers={"X-Integration-Token": token},
+                params={"search": search} if search is not None else None,
+                json=payload.model_dump(mode="json", exclude_unset=True) if payload is not None else None,
             )
         except httpx2.TimeoutException:
             # При таймауте записи backend мог уже применить изменение.

@@ -55,6 +55,7 @@ from .student_groups import (
     StudentGroupCard,
     StudentGroupDeleteResponse,
     StudentGroupDetail,
+    StudentGroupUpdateRequest,
     StudentGroupWriteRequest,
 )
 from .students import (
@@ -62,6 +63,7 @@ from .students import (
     StudentDeleteResponse,
     StudentDetail,
     StudentTreeSection,
+    StudentUpdateRequest,
     StudentWriteRequest,
 )
 from .teacher_entry import TeacherEntryResponse
@@ -136,8 +138,10 @@ __all__ = [
     "StudentGroupCard",
     "StudentGroupDeleteResponse",
     "StudentGroupDetail",
+    "StudentGroupUpdateRequest",
     "StudentGroupWriteRequest",
     "StudentTreeSection",
+    "StudentUpdateRequest",
     "StudentWriteRequest",
     "TeacherEntryResponse",
     "TeacherLoginRequest",

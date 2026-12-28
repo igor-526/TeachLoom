@@ -11,8 +11,8 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp
 
 from api.http import TokenMiddleware
-from api.tools import register_tools
-from depends.services import get_whoami_service
+from api.tools import register_student_group_tools, register_student_tools, register_whoami_tool
+from depends.services import get_student_group_service, get_student_service, get_whoami_service
 from settings import Settings
 from utils.configure_sentry import configure_sentry
 
@@ -26,7 +26,9 @@ def build_app(settings: Settings, transport: httpx2.AsyncBaseTransport | None = 
         trust_env=False,
     )
     server = MCPServer(name="TeachLoom", instructions="Use whoami to verify access to this TeachLoom instance.")
-    register_tools(server, get_whoami_service(client))
+    register_whoami_tool(server, get_whoami_service(client))
+    register_student_tools(server, get_student_service(client))
+    register_student_group_tools(server, get_student_group_service(client))
 
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)
     async def health(_request: Request) -> JSONResponse:

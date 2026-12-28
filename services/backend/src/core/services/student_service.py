@@ -14,6 +14,7 @@ from core.schemas.api import (
     StudentDeleteResponse,
     StudentDetail,
     StudentTreeSection,
+    StudentUpdateRequest,
     StudentWriteRequest,
 )
 
@@ -111,9 +112,10 @@ class StudentService:
             group_ids=[group.id for group in sorted(groups, key=group_order_key)],
         )
 
-    async def list_students(self) -> list[StudentCard]:
+    async def list_students(self, search: str | None = None) -> list[StudentCard]:
+        terms = self._search_terms(search)
         students = sorted(await self._students.list_active(), key=student_order_key)
-        return [to_student_card(student) for student in students]
+        return [to_student_card(student) for student in students if self._matches(student, terms)]
 
     async def get_student(self, student_id: UUID) -> StudentDetail:
         student = await self._require_student(student_id)
@@ -135,18 +137,37 @@ class StudentService:
         ensure_unique_ids(payload.group_ids, "group_ids")
         await self._members.lock()
         student = await self._require_student(student_id)
-        groups = await self._require_groups(payload.group_ids)
-        updated = await self._students.update(
-            student.model_copy(
-                update={
-                    "last_name": changes.last_name,
-                    "first_name": changes.first_name,
-                    "middle_name": changes.middle_name,
-                    "comment": changes.comment,
-                }
-            )
+        updated = student.model_copy(
+            update={
+                "last_name": changes.last_name,
+                "first_name": changes.first_name,
+                "middle_name": changes.middle_name,
+                "comment": changes.comment,
+            }
         )
-        await self._members.replace_for_student(student_id, payload.group_ids)
+        return await self._save_student(updated, payload.group_ids)
+
+    async def update_student_fields(self, student_id: UUID, payload: StudentUpdateRequest) -> StudentDetail:
+        await self._members.lock()
+        student = await self._require_student(student_id)
+        fields = payload.model_dump(exclude_unset=True, exclude={"group_ids"})
+        updated = Student.model_validate(student.model_dump() | fields)
+        group_ids = None
+        if "group_ids" in payload.model_fields_set:
+            group_ids = payload.group_ids
+            ensure_unique_ids(group_ids, "group_ids")
+        return await self._save_student(updated, group_ids, write_fields=bool(fields))
+
+    async def _save_student(
+        self, student: Student, group_ids: list[UUID] | None, *, write_fields: bool = True
+    ) -> StudentDetail:
+        if group_ids is None:
+            groups = await self._require_groups(await self._members.list_group_ids(student.id))
+        else:
+            groups = await self._require_groups(group_ids)
+        updated = await self._students.update(student) if write_fields else student
+        if group_ids is not None:
+            await self._members.replace_for_student(student.id, group_ids)
         return self._to_detail(updated, groups)
 
     async def delete_student(self, student_id: UUID) -> StudentDeleteResponse:
