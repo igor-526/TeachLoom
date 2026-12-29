@@ -13,7 +13,7 @@
   - `backend-check`: `uv sync --locked`, `ruff check .`, `ruff format --check .`, `mypy src tests`, `flake8 src tests`, `basedpyright`, `pytest -m "not infrastructure"`.
   - `frontend-check`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`.
   - `mcp-check`: `uv sync --locked`, `ruff format --check .`, `ruff check .`, `basedpyright`, `pytest`.
-  - `backend-build`, `frontend-build`, `mcp-build`: публикуют `ghcr.io/<owner>/teachloom-backend`, `ghcr.io/<owner>/teachloom-frontend`, `ghcr.io/<owner>/teachloom-mcp` с тегами `sha-<short>` и `release` и меткой `org.opencontainers.image.source`. Образ frontend собирается с `--build-arg NEXT_PUBLIC_API_BASE_URL=auto`.
+  - `backend-build`, `frontend-build`, `mcp-build`: публикуют `ghcr.io/<owner>/teachloom-backend`, `ghcr.io/<owner>/teachloom-frontend`, `ghcr.io/<owner>/teachloom-mcp` с тегами `sha-<short>` и `release` и меткой `org.opencontainers.image.source`. Образ frontend собирается с `--build-arg NEXT_PUBLIC_API_BASE_URL=auto` и `--build-arg NEXT_PUBLIC_MCP_BASE_URL=auto`.
   - `deploy`: подключение по SSH через встроенный `openssh-client` (временные ключ и `known_hosts` в `$RUNNER_TEMP` с правами `0600` и удалением в `trap ... EXIT`, `StrictHostKeyChecking=yes`, `IdentitiesOnly=yes`, `BatchMode=yes`).
 
 ### GitHub Repository Secrets
