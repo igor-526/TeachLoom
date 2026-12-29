@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { ConfigProvider } from "antd";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/AppProviders";
 import { settings } from "@/test/calendarStatuses";
 import { server } from "@/test/msw";
@@ -15,7 +15,7 @@ const token = "tl_" + "a".repeat(43);
 const nextToken = "tl_" + "b".repeat(43);
 const issuedAt = "2026-12-28T07:00:00Z";
 const configured = { configured: true, issued_at: issuedAt };
-const placeholder = BASE + "/t/<token>/mcp";
+const withoutToken = { configured: false, issued_at: null };
 
 function renderSettings() {
   return render(
@@ -29,6 +29,40 @@ function mcpCard() {
   return within(screen.getByRole("heading", { name: "Интеграция MCP" }).closest<HTMLElement>(".ant-card")!);
 }
 
+function expectCard(expectedLink?: string) {
+  const card = mcpCard();
+  expect(card.queryAllByText(/https?:\/\//)).toEqual(
+    expectedLink ? [card.getByText(expectedLink, { exact: true })] : [],
+  );
+  expect(card.queryAllByRole("button", { name: "Скопировать ссылку" })).toHaveLength(
+    expectedLink ? 1 : 0,
+  );
+  expect(card.queryByRole("button", { name: "Скопировать токен" })).toBeNull();
+  expect(card.queryByText(/Streamable HTTP|заголовок|Authorization|<token>|••••••/)).toBeNull();
+  expect(card.queryByText(/^tl_/)).toBeNull();
+}
+
+function expectEmptyCard() {
+  expectCard();
+  expect(mcpCard().getByRole("heading")).toHaveTextContent(/^Интеграция MCP$/);
+  expect(mcpCard().getAllByRole("button")).toEqual([
+    mcpCard().getByRole("button", { name: "Создать токен" }),
+  ]);
+  expect(mcpCard().getByRole("heading").closest(".ant-card")?.textContent).toBe(
+    "Интеграция MCPСоздать токен",
+  );
+}
+
+async function expectCopy(user: ReturnType<typeof userEvent.setup>, value: string) {
+  const link = BASE + "/t/" + value + "/mcp";
+  expect(await mcpCard().findByText(link, { exact: true })).toBeVisible();
+  expectCard(link);
+  const copy = mcpCard().getByRole("button", { name: "Скопировать ссылку" });
+  copy.focus();
+  await user.keyboard("{Enter}");
+  expect(await navigator.clipboard.readText()).toBe(link);
+}
+
 async function confirmDialog(label: string, accept: boolean) {
   const text = await screen.findByText(/перестанут работать сразу/);
   const dialog = within(text.closest<HTMLElement>('[role="dialog"]')!);
@@ -38,24 +72,62 @@ async function confirmDialog(label: string, accept: boolean) {
 
 describe("Интеграция MCP", () => {
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_API_BASE_URL = BASE;
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", BASE);
+    vi.stubEnv("NEXT_PUBLIC_MCP_BASE_URL", "");
     server.use(http.get(read, () => HttpResponse.json(settings)));
   });
 
   afterEach(() => {
-    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    vi.unstubAllEnvs();
   });
 
-  it("ошибка статусов не блокирует блок MCP", async () => {
+  it("ошибка статусов не блокирует MCP и повторяет только запрос статусов", async () => {
+    const user = userEvent.setup();
+    let mcpReads = 0;
     server.use(
-      http.get(read, () => HttpResponse.json({ detail: "Сбой" }, { status: 500 })),
-      http.get(integration, () => HttpResponse.json({ configured: false, issued_at: null })),
+      http.get(read, () => HttpResponse.json({ detail: "Сбой" }, { status: 500 }), { once: true }),
+      http.get(integration, () => {
+        mcpReads += 1;
+        return HttpResponse.json(withoutToken);
+      }),
     );
     renderSettings();
     expect(await screen.findByRole("button", { name: "Создать токен" })).toBeVisible();
-    expect(await screen.findAllByRole("button", { name: "Повторить" })).toHaveLength(1);
-    expect(mcpCard().getByText(placeholder)).toBeVisible();
-    expect(mcpCard().getByText(BASE + "/mcp")).toBeVisible();
+    expectEmptyCard();
+    await user.click(await screen.findByRole("button", { name: "Повторить" }));
+    expect(await screen.findByText("Статусов пока нет")).toBeVisible();
+    expectEmptyCard();
+    expect(mcpReads).toBe(1);
+  });
+
+  it.each(["MCP", "статусы"])("пока загружается раздел %s, другой раздел доступен", async (pending) => {
+    const response = Promise.withResolvers<void>();
+    server.use(
+      http.get(integration, async () => {
+        if (pending === "MCP") await response.promise;
+        return HttpResponse.json(withoutToken);
+      }),
+      http.get(read, async () => {
+        if (pending === "статусы") await response.promise;
+        return HttpResponse.json(settings);
+      }),
+    );
+    renderSettings();
+    try {
+      if (pending === "MCP") {
+        expect(await screen.findByText("Статусов пока нет")).toBeVisible();
+        expect(mcpCard().queryByRole("button")).toBeNull();
+        expectCard();
+      } else {
+        expect(await mcpCard().findByRole("button", { name: "Создать токен" })).toBeVisible();
+        expect(screen.queryByText("Статусов пока нет")).toBeNull();
+        expectEmptyCard();
+      }
+    } finally {
+      response.resolve();
+    }
+    expect(await screen.findByText("Статусов пока нет")).toBeVisible();
+    expect(await mcpCard().findByRole("button", { name: "Создать токен" })).toBeVisible();
   });
 
   it("ошибка MCP не блокирует статусы и повторяет только свой запрос", async () => {
@@ -73,41 +145,39 @@ describe("Интеграция MCP", () => {
     expect(await screen.findByText("Не удалось загрузить состояние подключения MCP.")).toBeVisible();
     expect(await screen.findByText("Статусов пока нет")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Повторить" }));
-    expect(await screen.findByText(BASE + "/t/••••••/mcp")).toBeVisible();
-    expect(screen.getByText(/Токен выпущен/)).toBeVisible();
+    expect(await mcpCard().findByText(/Токен выпущен/)).toBeVisible();
+    expectCard();
     expect(reads).toBe(1);
   });
 
-  it("выпускает токен, копирует ссылку и токен, скрывает секрет", async () => {
+  it("выпускает токен, копирует полную ссылку и скрывает секрет", async () => {
     const user = userEvent.setup();
-    const posts: string[] = [];
+    let posts = 0;
     server.use(
-      http.get(integration, () => HttpResponse.json({ configured: false, issued_at: null })),
-      http.post(integration, ({ request }) => {
-        posts.push(request.cache);
+      http.get(integration, () => HttpResponse.json(withoutToken)),
+      http.post(integration, () => {
+        posts += 1;
         return HttpResponse.json({ token, issued_at: issuedAt });
       }),
     );
     renderSettings();
-    await user.click(await screen.findByRole("button", { name: "Создать токен" }));
-    const link = BASE + "/t/" + token + "/mcp";
-    expect(await screen.findByText(link)).toBeVisible();
-    expect(screen.getByText(token)).toBeVisible();
-    expect(screen.getByText(/дают доступ к чтению и изменению данных/)).toBeVisible();
-    expect(posts).toHaveLength(1);
-
-    await user.click(screen.getByRole("button", { name: "Скопировать ссылку" }));
-    expect(await navigator.clipboard.readText()).toBe(link);
-    await user.click(screen.getByRole("button", { name: "Скопировать токен" }));
-    expect(await navigator.clipboard.readText()).toBe(token);
-
-    await user.click(screen.getByRole("button", { name: "Скрыть ссылку и токен" }));
-    expect(document.body.textContent).not.toContain(token);
-    expect(mcpCard().getByText(placeholder)).toBeVisible();
-    expect(mcpCard().getByText(BASE + "/t/••••••/mcp")).toBeVisible();
+    const create = await mcpCard().findByRole("button", { name: "Создать токен" });
+    expectEmptyCard();
+    await user.click(create);
+    await expectCopy(user, token);
+    expect(mcpCard().getByText(/Она показывается один раз/)).toBeVisible();
+    expect(mcpCard().getByText(/даёт доступ к чтению и изменению данных/)).toBeVisible();
+    expect(posts).toBe(1);
     expect(window.location.href).not.toContain(token);
     expect(JSON.stringify({ ...window.localStorage })).not.toContain(token);
     expect(JSON.stringify({ ...window.sessionStorage })).not.toContain(token);
+
+    await user.click(mcpCard().getByRole("button", { name: "Скрыть ссылку" }));
+    expect(document.body.textContent).not.toContain(token);
+    expectCard();
+    expect(mcpCard().getByText(/Токен выпущен/)).toBeVisible();
+    expect(mcpCard().getByRole("button", { name: "Перевыпустить" })).toBeEnabled();
+    expect(mcpCard().getByRole("button", { name: "Отозвать" })).toBeEnabled();
   });
 
   it("отмена подтверждения не меняет токен, перевыпуск и отзыв идут после согласия", async () => {
@@ -130,15 +200,17 @@ describe("Интеграция MCP", () => {
     await user.click(screen.getByRole("button", { name: "Отозвать" }));
     await confirmDialog("Отозвать", false);
     expect(methods).toEqual([]);
+    expectCard();
 
     await user.click(screen.getByRole("button", { name: "Перевыпустить" }));
     await confirmDialog("Перевыпустить", true);
-    expect(await screen.findByText(nextToken)).toBeVisible();
+    await expectCopy(user, nextToken);
 
     await user.click(screen.getByRole("button", { name: "Отозвать" }));
     await confirmDialog("Отозвать", true);
     expect(await screen.findByRole("button", { name: "Создать токен" })).toBeVisible();
     expect(document.body.textContent).not.toContain(nextToken);
+    expectEmptyCard();
     expect(methods).toEqual(["POST", "DELETE"]);
   });
 
@@ -151,14 +223,24 @@ describe("Интеграция MCP", () => {
     );
     const view = renderSettings();
     await user.click(await screen.findByRole("button", { name: "Создать токен" }));
-    expect(await screen.findByText(token)).toBeVisible();
+    const link = BASE + "/t/" + token + "/mcp";
+    expect(await mcpCard().findByText(link)).toBeVisible();
     fireEvent(window, new Event("pagehide"));
     expect(document.body.textContent).not.toContain(token);
+    expectCard();
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(await mcpCard().findByText(/Токен выпущен/)).toBeVisible();
+    expectCard();
+
+    await user.click(mcpCard().getByRole("button", { name: "Перевыпустить" }));
+    await confirmDialog("Перевыпустить", true);
+    expect(await mcpCard().findByText(link)).toBeVisible();
 
     view.unmount();
     renderSettings();
     expect(await screen.findByText(/Токен выпущен/)).toBeVisible();
     expect(document.body.textContent).not.toContain(token);
+    expectCard();
   });
 
   it("при ошибке выпуска не показывает ответ и перечитывает состояние", async () => {

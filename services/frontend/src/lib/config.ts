@@ -1,4 +1,4 @@
-const AUTO_API_MODE = "auto";
+const AUTO_MODE = "auto";
 const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 export interface BrowserLocationLike {
@@ -6,19 +6,23 @@ export interface BrowserLocationLike {
   hostname: string;
 }
 
-function resolveAutoApiBaseUrl(location?: BrowserLocationLike): string {
+function resolveAutoBaseUrl(
+  service: "api" | "mcp",
+  location?: BrowserLocationLike,
+): string {
+  const setting = `NEXT_PUBLIC_${service.toUpperCase()}_BASE_URL=auto`;
   const current =
     location ?? (typeof window !== "undefined" ? window.location : undefined);
   if (!current?.protocol || !current.hostname) {
     throw new Error(
-      "NEXT_PUBLIC_API_BASE_URL=auto доступен только в браузере с доменным именем.",
+      `${setting} доступен только в браузере с доменным именем.`,
     );
   }
 
   const protocol = current.protocol.toLowerCase();
   if (protocol !== "http:" && protocol !== "https:") {
     throw new Error(
-      `NEXT_PUBLIC_API_BASE_URL=auto поддерживает только протоколы http: и https: (получено ${current.protocol}).`,
+      `${setting} поддерживает только протоколы http: и https: (получено ${current.protocol}).`,
     );
   }
 
@@ -33,12 +37,13 @@ function resolveAutoApiBaseUrl(location?: BrowserLocationLike): string {
 
   if (isUnsupportedHost) {
     throw new Error(
-      `NEXT_PUBLIC_API_BASE_URL=auto требует доменного имени в браузере (получен хост ${current.hostname}).`,
+      `${setting} требует доменного имени в браузере (получен хост ${current.hostname}).`,
     );
   }
 
-  const apiHost = hostname.startsWith("api.") ? hostname : `api.${hostname}`;
-  return `${protocol}//${apiHost}`;
+  const prefix = `${service}.`;
+  const host = hostname.startsWith(prefix) ? hostname : prefix + hostname;
+  return `${protocol}//${host}`;
 }
 
 // Статическое обращение нужно Next для подстановки значения в клиентский бандл.
@@ -56,8 +61,8 @@ export function getApiBaseUrl(
       "NEXT_PUBLIC_API_BASE_URL не задан: укажите базу API (например http://127.0.0.1:8400 из compose port) или auto.",
     );
   }
-  if (raw.toLowerCase() === AUTO_API_MODE) {
-    return resolveAutoApiBaseUrl(location);
+  if (raw.toLowerCase() === AUTO_MODE) {
+    return resolveAutoBaseUrl("api", location);
   }
   return raw.replace(/\/+$/, "");
 }
@@ -69,6 +74,9 @@ export function getMcpBaseUrl(
   const configured = (env ?? {
     NEXT_PUBLIC_MCP_BASE_URL: process.env.NEXT_PUBLIC_MCP_BASE_URL,
   }).NEXT_PUBLIC_MCP_BASE_URL?.trim();
+  if (configured?.toLowerCase() === AUTO_MODE) {
+    return resolveAutoBaseUrl("mcp", location);
+  }
   if (configured) return configured.replace(/\/+$/, "");
 
   const api = new URL(getApiBaseUrl(env, location));

@@ -1,7 +1,9 @@
 "use client";
 
+import { CopyOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Card, Flex, Spin, Typography } from "antd";
 import { formatDateTime } from "@/lib/date";
+import { IconButton } from "@/ui/IconButton";
 import { useIntegrationToken } from "../hooks/useIntegrationToken";
 
 export function McpSettings() {
@@ -29,7 +31,7 @@ export function McpSettings() {
     }
   }
 
-  const link = `${baseUrl}/t/${token ?? "<token>"}/mcp`;
+  const link = token ? `${baseUrl}/t/${token}/mcp` : null;
   return (
     <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Интеграция MCP</Typography.Title>}>
       <Flex vertical gap="small">
@@ -42,7 +44,6 @@ export function McpSettings() {
             {status.configured ? (
               <>
                 <Typography.Text>Токен выпущен {formatDateTime(status.issued_at)}</Typography.Text>
-                <Typography.Text code>{baseUrl}/t/••••••/mcp</Typography.Text>
                 <Flex gap="small" wrap>
                   <Button disabled={saving} onClick={() => confirm("issue")}>Перевыпустить</Button>
                   <Button danger disabled={saving} onClick={() => confirm("revoke")}>Отозвать</Button>
@@ -51,32 +52,28 @@ export function McpSettings() {
             ) : (
               <div><Button type="primary" loading={saving} onClick={() => void change("issue")}>Создать токен</Button></div>
             )}
-            {token && (
+            {link && (
               <>
                 <Alert
                   showIcon
                   type="warning"
-                  title="Сохраните ссылку и токен. Они показываются один раз."
-                  description="Ссылка и токен дают доступ к чтению и изменению данных TeachLoom."
+                  title="Сохраните ссылку. Она показывается один раз."
+                  description="Ссылка даёт доступ к чтению и изменению данных TeachLoom."
                 />
-                <Typography.Text>Ссылка</Typography.Text>
-                <Typography.Text code>{link}</Typography.Text>
-                <Typography.Text>Токен</Typography.Text>
-                <Typography.Text code>{token}</Typography.Text>
-                <Flex gap="small" wrap>
-                  <Button onClick={() => void copy(link)}>Скопировать ссылку</Button>
-                  <Button onClick={() => void copy(token)}>Скопировать токен</Button>
-                  <Button onClick={hide}>Скрыть ссылку и токен</Button>
+                <Flex align="center" gap="small">
+                  <Typography.Text code style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                    {link}
+                  </Typography.Text>
+                  <IconButton
+                    tooltip="Скопировать ссылку"
+                    icon={<CopyOutlined />}
+                    style={{ flexShrink: 0 }}
+                    onClick={() => void copy(link)}
+                  />
                 </Flex>
+                <div><Button onClick={hide}>Скрыть ссылку</Button></div>
               </>
             )}
-            <Typography.Paragraph style={{ margin: 0 }}>
-              В MCP-клиенте выберите Streamable HTTP. По ссылке дополнительный заголовок не нужен.
-            </Typography.Paragraph>
-            {!token && <Typography.Text code>{link}</Typography.Text>}
-            <Typography.Text>Для подключения через заголовок используйте адрес</Typography.Text>
-            <Typography.Text code>{baseUrl}/mcp</Typography.Text>
-            <Typography.Text code>Authorization: Bearer {"<token>"}</Typography.Text>
           </>
         )}
       </Flex>
